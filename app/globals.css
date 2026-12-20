@@ -158,6 +158,205 @@
   white-space: nowrap !important;
 }
 
+/* Phase 11.5: Decorative conceptual workflow animations */
+.workflow-node-aura {
+  opacity: 0.25;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 107, 53, 0.22),
+    0 0 18px -8px rgba(255, 107, 53, 0.18);
+}
+
+.workflow-badge-aura {
+  opacity: 0.35;
+  box-shadow: 0 0 12px rgba(255, 107, 53, 0.25);
+}
+
+.workflow-particle {
+  opacity: 0;
+}
+
+.workflow-connector-head {
+  opacity: 0.78;
+}
+
+.workflow-mobile-arrow {
+  opacity: 0.8;
+}
+
+.workflow-diagram[data-workflow-paused="true"] * {
+  animation-play-state: paused !important;
+}
+
+@keyframes workflow-dash-stream {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes workflow-particle-hop-1 {
+  0%,
+  12% {
+    opacity: 0;
+    transform: translateX(-2px);
+  }
+  18% {
+    opacity: 1;
+  }
+  36% {
+    opacity: 1;
+    transform: translateX(38px);
+  }
+  42%,
+  100% {
+    opacity: 0;
+    transform: translateX(42px);
+  }
+}
+
+@keyframes workflow-particle-hop-2 {
+  0%,
+  44% {
+    opacity: 0;
+    transform: translateX(-2px);
+  }
+  50% {
+    opacity: 1;
+  }
+  68% {
+    opacity: 1;
+    transform: translateX(38px);
+  }
+  74%,
+  100% {
+    opacity: 0;
+    transform: translateX(42px);
+  }
+}
+
+@keyframes workflow-head-1 {
+  0%,
+  26%,
+  44%,
+  100% {
+    opacity: 0.65;
+    transform: translateX(0);
+  }
+  34% {
+    opacity: 1;
+    transform: translateX(1.5px);
+  }
+}
+
+@keyframes workflow-head-2 {
+  0%,
+  59%,
+  77%,
+  100% {
+    opacity: 0.65;
+    transform: translateX(0);
+  }
+  67% {
+    opacity: 1;
+    transform: translateX(1.5px);
+  }
+}
+
+@keyframes workflow-glow-1 {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  26%,
+  92% {
+    opacity: 0.18;
+  }
+  12% {
+    opacity: 1;
+  }
+}
+
+@keyframes workflow-glow-2 {
+  0%,
+  28%,
+  64%,
+  100% {
+    opacity: 0.18;
+  }
+  45% {
+    opacity: 1;
+  }
+}
+
+@keyframes workflow-glow-3 {
+  0%,
+  60%,
+  96%,
+  100% {
+    opacity: 0.18;
+  }
+  78% {
+    opacity: 1;
+  }
+}
+
+@keyframes workflow-mobile-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateY(1.5px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workflow-mobile-arrow {
+    animation: workflow-mobile-pulse 3.8s ease-in-out infinite;
+  }
+}
+
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .workflow-connector-dash {
+    animation: workflow-dash-stream 2s linear infinite;
+  }
+
+  .workflow-particle-1 {
+    animation: workflow-particle-hop-1 6s ease-in-out infinite;
+  }
+
+  .workflow-particle-2 {
+    animation: workflow-particle-hop-2 6s ease-in-out infinite;
+  }
+
+  .workflow-connector-head-1 {
+    animation: workflow-head-1 6s ease-in-out infinite;
+  }
+
+  .workflow-connector-head-2 {
+    animation: workflow-head-2 6s ease-in-out infinite;
+  }
+
+  .workflow-node-1 .workflow-node-aura,
+  .workflow-node-1 .workflow-badge-aura {
+    animation: workflow-glow-1 6s ease-in-out infinite;
+  }
+
+  .workflow-node-2 .workflow-node-aura,
+  .workflow-node-2 .workflow-badge-aura {
+    animation: workflow-glow-2 6s ease-in-out infinite;
+  }
+
+  .workflow-node-3 .workflow-node-aura,
+  .workflow-node-3 .workflow-badge-aura {
+    animation: workflow-glow-3 6s ease-in-out infinite;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

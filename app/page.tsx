@@ -1,6 +1,5 @@
 import {
   AlertTriangle,
-  CheckCircle2,
   ClipboardCheck,
   FileEdit,
   FileSearch,
@@ -13,6 +12,7 @@ import {
   AnimatedHeadline,
   RevealBlock,
 } from "@/components/animations/MotionPrimitives";
+import { HowItWorksWorkflow } from "@/components/intake/HowItWorksWorkflow";
 import { IntakeShell } from "@/components/intake/IntakeShell";
 
 const HOW_IT_WORKS_STEPS = [
@@ -134,33 +134,7 @@ export default function HomePage() {
             </p>
           </RevealBlock>
 
-          <div className="relative grid gap-6 md:grid-cols-3">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-9 right-12 left-12 hidden h-px bg-border md:block"
-            />
-            {HOW_IT_WORKS_STEPS.map((item, idx) => (
-              <RevealBlock key={item.step} delay={idx * 0.06}>
-                <article className="relative flex h-full flex-col gap-3 rounded-xl border border-border bg-card p-6 transition-[border-color] duration-150 hover:border-input">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex size-8 items-center justify-center rounded-md border border-primary/40 bg-primary/10 font-heading text-sm font-semibold text-primary">
-                      {item.step}
-                    </span>
-                    <CheckCircle2
-                      className="size-4 text-muted-foreground/60"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <h3 className="font-heading text-lg font-semibold text-foreground">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {item.description}
-                  </p>
-                </article>
-              </RevealBlock>
-            ))}
-          </div>
+          <HowItWorksWorkflow steps={HOW_IT_WORKS_STEPS} />
         </div>
       </section>
 
