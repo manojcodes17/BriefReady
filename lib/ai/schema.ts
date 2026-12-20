@@ -64,7 +64,7 @@ export const GEMINI_EXTRACTION_RESPONSE_SCHEMA: Schema = {
     projectCategory: {
       type: Type.STRING,
       description:
-        "Likely project type inferred only from stated evidence (e.g., Business website, E-commerce website, Portfolio, Mobile application, Web application, SaaS product, Management system, or Non-project / unclear request).",
+        "Canonical project category inferred strictly from client wording: Business website, E-commerce website, Portfolio, Mobile application, Management system, Web application, SaaS product, Headless API / Backend service, or Non-project or unclear message.",
     },
     summaryNotice: {
       type: Type.STRING,
@@ -213,7 +213,7 @@ export const GEMINI_EXTRACTION_RESPONSE_SCHEMA: Schema = {
     potentialContradictions: {
       type: Type.ARRAY,
       description:
-        "Genuine conflicting claims within the request (e.g., conflicting delivery timelines or scope statements).",
+        "Genuine conflicting claims targeting the same deliverable or final deadline. Never flag distinct phased milestones or unrelated features as contradictions.",
       items: {
         type: Type.OBJECT,
         required: ["summary", "explanation", "supportingQuotes"],

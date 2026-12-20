@@ -1,5 +1,5 @@
-/**
- * Ambiguity expression detection and requirement contradiction detection.
- * Scheduled for Phase 6.
- */
-export {};
+export {
+  evaluatePotentialContradictions,
+  type QuoteResolverFn,
+} from "@/lib/ambiguity/contradictions";
+export { detectAmbiguousExpressions } from "@/lib/ambiguity/vague-terms";

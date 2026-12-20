@@ -34,6 +34,30 @@ export const SAMPLE_REQUEST_PRESETS: readonly SampleRequestPreset[] = [
     requestText:
       "We need an e-commerce website with product listings, category search, and order inquiry support.",
   },
+  {
+    id: "portfolio",
+    label: "Portfolio website",
+    requestText:
+      "Build a minimal photography portfolio website to showcase my work across case studies and an inquiry form.",
+  },
+  {
+    id: "mobile",
+    label: "Mobile application",
+    requestText:
+      "We want a user-friendly mobile app for fitness tracking with push reminders and workout logs.",
+  },
+  {
+    id: "management",
+    label: "Management system",
+    requestText:
+      "Create an internal clinic management system for patient appointments, billing invoices, and staff attendance.",
+  },
+  {
+    id: "saas",
+    label: "SaaS product",
+    requestText:
+      "Launch a scalable multi-tenant SaaS product for team retrospectives with monthly subscriptions and workspace analytics.",
+  },
 ] as const;
 
 const PREVIEW_RAW_TEXT = [

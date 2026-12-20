@@ -133,6 +133,7 @@ test.describe("BriefReady Phase 2 UI/UX verification", () => {
     await expect(page.getByText("Draft — Requires Human Review")).toBeVisible();
     await expect(page.getByText("2 of 9 decisions settled")).toBeVisible();
     await expect(page.getByText(/Potential conflicts detected/i)).toBeVisible();
+    await expect(page.getByText(/Ambiguous expressions detected/i)).toBeVisible();
     await expect(page.getByText(/Highlighted offset/i)).toHaveCount(0);
     await expect(page.getByText(/Highlighted quotation:/i)).toBeVisible();
 

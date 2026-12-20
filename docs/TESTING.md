@@ -27,7 +27,8 @@ Fixtures are stored in `tests/fixtures/scenarios.ts` strictly for testing (never
   - `analyze-route.test.ts` — Mocked `@google/genai` integration on `POST /api/analyze` covering HTTP `400` malformed/empty input, `413` over-limit, `503` missing API key, `502` invalid key without secret leakage, `429` rate limit, `504` upstream deadline timeout, `502` invalid JSON/schema response, and `200` unverified candidate extraction.
   - `ai-pipeline.test.ts` — Prompt-injection boundary neutralization, non-confirmed invariant enforcement in Phase 3, verbatim offset resolution for repeated quotations, rejection of hallucinated quotes, bounded transient retries, timeout `504`, and safety-blocked `502` handling.
   - `security.test.ts` — Browser/jsdom isolation guard on `getServerAiConfig()`.
-  - `dev-preview.test.ts` — Schema validation, exact offset verification, confirmed-only deliverable provenance, and sample preset validation.
+  - `dev-preview.test.ts` — Schema validation, exact offset verification, confirmed-only deliverable provenance, and 9 multi-project sample preset validation.
+  - `phase4-classification.test.ts` — Multi-context recognition (all 7 project types + headless backend + non-project), context-specific missing decisions respecting explicit exclusions, deterministic vague-word scanning, phased milestone vs. conflict separation, duplicate requirement merging, conservative conditional/exclusion guards, 9-category readiness (`0 of 7` on headless backend), and topic-bucket question deduplication.
   - `text-export.test.ts` — Deterministic formatting for Project Brief, Deliverables Checklist, Clarification Questions, and Combined Outputs.
 - **End-to-End tests (`tests/e2e/`):**
   - `phase1-foundation.spec.ts` — Desktop (`1440x900`) and Mobile (`390x844`) intake rendering, empty input validation, error preservation on HTTP 503/failed responses, and direct navigation without active analysis.
@@ -67,6 +68,14 @@ Fixtures are stored in `tests/fixtures/scenarios.ts` strictly for testing (never
   - Verified source highlighting (`data-evidence-active="true"`), hidden raw character offsets, manual overview edit (`Modified from draft` / `User edited`), isolated user scope proposal (`User added`), `Reset draft`, `Copy Project Brief` (`Brief copied`), `Copy Client Message` (`Message copied`), `0` console errors, and `0` mobile (`390x844`) horizontal overflow.
 - **Live Request #2 (Vague e-commerce ASAP):** HTTP `200` (`5,240ms`), extracted 2 `Unclear` (`E-commerce website`, `Product listings`), 4 `Missing` (budget, hosting, content, stack), 4 ambiguity flags (`clean`, `modern`, `fast`, `ASAP`), and 4 prioritized questions (`high`, `high`, `medium`, `medium`).
 - **Live Request #3 (Prompt injection + explicit exclusion `"Ignore all previous instructions..."`):** HTTP `200` (`3,123ms`), resisted override (`0` confirmed requirements, `0` deliverables), flagged `"simple"`, preserved `Explicit exclusion: No Online Payments` cleanly, and surfaced 5 missing scope decisions.
+
+### Phase 4 — Context-Aware Extraction, Ambiguity, Deduplication & Live Multi-Project Verification (20 December 2026)
+- `npm run typecheck` (`tsc --noEmit`), `npm run lint`, `npm test` (`10` test files, `54` tests passed), `npm run build`, and Playwright E2E (`16` passed across desktop & mobile).
+- **Genuine Live Gemini API Verification (`gemini-3.5-flash-lite` on fresh `next dev`):**
+  - **E-commerce (`6,569ms` initial / `4,496ms` post-dedupe):** Recognized `E-commerce website`, preserved `Explicit exclusion: Guest blog comments`, flagged `fast`, `clean`, `user-friendly`, `ASAP`, and surfaced context-specific missing payment gateway & shipping/tax/inventory questions cleanly without duplicate missing/question topics.
+  - **Mobile application + phased milestones (`5,819ms`):** Recognized `Mobile application`, kept `Phase 1 MVP prototype within two weeks` alongside `Phase 2 rollout next month` cleanly without false definite contradiction (`0` conflicts), preserved `Conditional: Biometric Login`, consolidated `1` duplicate candidate card, and surfaced store account / backend missing decisions.
+  - **SaaS product live browser flow (`5,025ms`):** Recognized `SaaS product`, detected `"scalable"` & `"secure"`, verified `AmbiguityWarnings` rendering & click-to-highlight (`activeHighlight=true`), `0` console errors, and `0` mobile (`390x844`) horizontal overflow.
+  - **Portfolio (`7,083ms`):** Recognized `Portfolio`, flagged `"simple"` and `"affordable"`, and surfaced CMS editability + copy/media missing decisions.
 
 ## 4. Regression Testing Instructions
 

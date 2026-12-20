@@ -1,5 +1,9 @@
-/**
- * Requirement classification rules and missing decision identification.
- * Scheduled for Phase 6.
- */
-export {};
+export { deduplicateRequirements } from "@/lib/classification/dedupe";
+export { detectContextMissingDecisions } from "@/lib/classification/missing-decisions";
+export {
+  recognizeProjectContext,
+  type ProjectContextInfo,
+  type ProjectContextKind,
+} from "@/lib/classification/project-context";
+export { buildPrioritizedClarificationQuestions } from "@/lib/classification/questions";
+export { buildPhase4Readiness } from "@/lib/classification/readiness";

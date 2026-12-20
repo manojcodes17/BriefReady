@@ -1,29 +1,32 @@
 import { randomUUID } from "node:crypto";
-import { computeReadinessScore, READINESS_CATEGORIES } from "@/lib/readiness/categories";
+import {
+  detectAmbiguousExpressions,
+  evaluatePotentialContradictions,
+} from "@/lib/ambiguity";
+import {
+  buildPhase4Readiness,
+  buildPrioritizedClarificationQuestions,
+  deduplicateRequirements,
+  detectContextMissingDecisions,
+  recognizeProjectContext,
+} from "@/lib/classification";
 import { HUMAN_REVIEW_NOTICE } from "@/lib/security/config";
 import { AnalysisResultSchema } from "@/lib/validation/schemas";
 import type {
-  AmbiguityFlag,
   AnalysisResult,
   BriefListItem,
-  ClarificationQuestion,
-  ContradictionFlag,
-  ContradictionStatement,
   EvidenceQuote,
   MissingRequirement,
-  QuestionPriority,
   RawGeminiExtraction,
-  ReadinessCategoryState,
   Requirement,
-  RequirementCategory,
   UnclearRequirement,
 } from "@/types/brief";
 
-const PRIORITY_RANK: Record<QuestionPriority, number> = {
-  high: 0,
-  medium: 1,
-  low: 2,
-};
+const EXPLICIT_EXCLUSION_TEXT_PATTERN =
+  /\b(do\s+not\s+(?:need|require|want)|don['’]?t\s+(?:need|require|want)|no\s+need\s+for|not\s+(?:required|needed)|exclud(?:e|ing)|without\s+(?:online\s+)?payments?)\b/i;
+
+const CONDITIONAL_TEXT_PATTERN =
+  /\b(if\s+(?:the\s+)?budget\s+permits|if\s+budget\s+allows|if\s+time\s+allows|maybe\s+we\s+can|may\s+add\b|optional(?:ly)?|nice\s+to\s+have|depending\s+on|for\s+a\s+later\s+phase)\b/i;
 
 function findAllLiteralOccurrences(rawText: string, quote: string): EvidenceQuote[] {
   const candidate = quote.length > 0 && rawText.includes(quote) ? quote : quote.trim();
@@ -119,26 +122,6 @@ function buildPendingClarificationReason(
   return "Unverified AI candidate — awaiting deterministic evidence verification and human clarification.";
 }
 
-function buildClientMessage(
-  projectType: string,
-  questions: readonly ClarificationQuestion[]
-): string {
-  if (questions.length === 0) {
-    return "Thank you for sharing your project details. We are reviewing the extracted requirements and will follow up once verification is complete.";
-  }
-
-  const lines = questions.map((q, index) => `${index + 1}. ${q.question}`);
-  return [
-    `Hi team, thank you for sharing the details for your ${projectType.toLowerCase()}.`,
-    "",
-    "Before finalizing scope, timeline, and deliverables, could you clarify a few items:",
-    "",
-    ...lines,
-    "",
-    "Once confirmed, we will finalize the brief and lock confirmed deliverables.",
-  ].join("\n");
-}
-
 function toBriefItem(
   id: string,
   text: string,
@@ -155,9 +138,11 @@ function toBriefItem(
 }
 
 /**
- * Deterministically maps Zod-validated Gemini extraction candidates into a safe Phase 3
- * AnalysisResult. Strictly refuses to promote raw AI candidates into `confirmed` status
- * or `deliverables` until deterministic evidence verification (Phases 5-6) is active.
+ * Deterministically maps Zod-validated Gemini extraction candidates through Phase 4
+ * context-aware recognition, missing decision enrichment, comprehensive ambiguity detection,
+ * milestone-safe conflict filtering, requirement deduplication, clarification synthesis, and
+ * 9-category readiness tracking. Preserves strict non-promotion of unverified candidates
+ * until Phases 5–6 deterministic verification runs.
  */
 export function mapGeminiExtractionToAnalysisResult(
   rawText: string,
@@ -166,10 +151,11 @@ export function mapGeminiExtractionToAnalysisResult(
 ): AnalysisResult {
   const createdAt = new Date().toISOString();
   const analysisId = `analysis-${randomUUID()}`;
+  const context = recognizeProjectContext(rawText, extraction.projectCategory);
   const usedQuotesCursor = new Map<string, number>();
-  const requirements: Requirement[] = [];
+  const preliminaryRequirements: Requirement[] = [];
   const warnings: string[] = [
-    `Phase 3 AI extraction mode (${model}): extracted requirements remain unverified candidates (Unclear or Missing) until deterministic evidence verification runs in Phases 5–6. Nothing enters Confirmed scope or Deliverables automatically.`,
+    `Phase 4 context-aware extraction (${model} · ${context.projectType}): extracted requirements remain unverified candidates (Unclear or Missing) until deterministic evidence verification runs in Phases 5–6. Nothing enters Confirmed scope or Deliverables automatically.`,
   ];
 
   let reqCounter = 1;
@@ -192,26 +178,39 @@ export function mapGeminiExtractionToAnalysisResult(
     if (isNonEmptyMatch) {
       const [firstQuote, ...restQuotes] = matched;
       if (firstQuote) {
+        const quotedCombined = matched.map((m) => m.quote).join(" ");
+        const isNegated =
+          Boolean(candidate.isNegated) ||
+          EXPLICIT_EXCLUSION_TEXT_PATTERN.test(quotedCombined);
+        const isConditional =
+          !isNegated &&
+          (Boolean(candidate.isConditional) ||
+            CONDITIONAL_TEXT_PATTERN.test(quotedCombined));
+
         const semanticNotes: string[] = [
           "Unverified AI candidate: exact substring matched literally, semantic consistency verification scheduled for Phase 5.",
         ];
-        if (candidate.isNegated) {
+        if (isNegated) {
           semanticNotes.push(
-            "Explicit negation detected: excluded from deliverables."
+            "Explicit exclusion detected: omitted from deliverables."
           );
         }
-        if (candidate.isConditional) {
-          semanticNotes.push("Conditional phrasing detected.");
+        if (isConditional) {
+          semanticNotes.push("Conditional requirement phrasing detected.");
         }
+
+        const formattedTitle = isNegated
+          ? candidate.title.startsWith("Explicit exclusion:")
+            ? candidate.title
+            : `Explicit exclusion: ${candidate.title}`
+          : isConditional && !candidate.title.startsWith("Conditional:")
+            ? `Conditional: ${candidate.title}`
+            : candidate.title;
 
         const item: UnclearRequirement = {
           id,
           category: candidate.category,
-          title: candidate.isNegated
-            ? candidate.title.startsWith("Explicit exclusion")
-              ? candidate.title
-              : `Explicit exclusion: ${candidate.title}`
-            : candidate.title,
+          title: formattedTitle,
           description: candidate.description,
           status: "unclear",
           sourceType: "ai_suggested",
@@ -227,11 +226,11 @@ export function mapGeminiExtractionToAnalysisResult(
           clarificationReason: buildPendingClarificationReason(
             candidate.clarificationReason,
             candidate.proposedStatus,
-            candidate.isNegated,
-            candidate.isConditional
+            isNegated,
+            isConditional
           ),
         };
-        requirements.push(item);
+        preliminaryRequirements.push(item);
         continue;
       }
     }
@@ -252,14 +251,15 @@ export function mapGeminiExtractionToAnalysisResult(
       humanReviewStatus: "pending_review",
       clarificationReason: reasonPrefix,
     };
-    requirements.push(missingItem);
+    preliminaryRequirements.push(missingItem);
   }
 
   for (const conditional of extraction.conditionalRequirements) {
     const normalizedTitle = conditional.title.trim().toLowerCase();
-    const alreadyExists = requirements.some(
-      (req) => req.title.trim().toLowerCase() === normalizedTitle
-    );
+    const alreadyExists = preliminaryRequirements.some((req) => {
+      const t = req.title.trim().toLowerCase();
+      return t === normalizedTitle || t === `conditional: ${normalizedTitle}`;
+    });
     if (alreadyExists) continue;
 
     const id = `req-${reqCounter}`;
@@ -273,7 +273,7 @@ export function mapGeminiExtractionToAnalysisResult(
 
     if (matched[0]) {
       const [first, ...rest] = matched;
-      requirements.push({
+      preliminaryRequirements.push({
         id,
         category: "functional",
         title: `Conditional: ${conditional.title}`,
@@ -292,7 +292,7 @@ export function mapGeminiExtractionToAnalysisResult(
         clarificationReason: `${conditional.conditionSummary}. Confirm whether this stays optional or enters scoped budget.`,
       });
     } else {
-      requirements.push({
+      preliminaryRequirements.push({
         id,
         category: "functional",
         title: `Conditional: ${conditional.title}`,
@@ -307,7 +307,7 @@ export function mapGeminiExtractionToAnalysisResult(
 
   for (const exclusion of extraction.explicitExclusions) {
     const normalizedTitle = exclusion.title.trim().toLowerCase();
-    const alreadyExists = requirements.some((req) => {
+    const alreadyExists = preliminaryRequirements.some((req) => {
       const t = req.title.trim().toLowerCase();
       return t === normalizedTitle || t === `explicit exclusion: ${normalizedTitle}`;
     });
@@ -324,7 +324,7 @@ export function mapGeminiExtractionToAnalysisResult(
 
     if (matched[0]) {
       const [first, ...rest] = matched;
-      requirements.push({
+      preliminaryRequirements.push({
         id,
         category: "functional",
         title: `Explicit exclusion: ${exclusion.title}`,
@@ -345,7 +345,7 @@ export function mapGeminiExtractionToAnalysisResult(
           "Explicitly excluded by client wording — verify exclusion holds across the agreement and never include as an active deliverable.",
       });
     } else {
-      requirements.push({
+      preliminaryRequirements.push({
         id,
         category: "functional",
         title: `Explicit exclusion: ${exclusion.title}`,
@@ -359,10 +359,17 @@ export function mapGeminiExtractionToAnalysisResult(
     }
   }
 
-  for (const missing of extraction.missingDecisions) {
+  const enrichedMissing = detectContextMissingDecisions(
+    context,
+    rawText,
+    extraction.missingDecisions,
+    preliminaryRequirements
+  );
+
+  for (const missing of enrichedMissing) {
     const id = `req-${reqCounter}`;
     reqCounter += 1;
-    requirements.push({
+    preliminaryRequirements.push({
       id,
       category: missing.category,
       title: missing.title,
@@ -374,67 +381,33 @@ export function mapGeminiExtractionToAnalysisResult(
     });
   }
 
-  const ambiguities: AmbiguityFlag[] = [];
-  const usedAmbiguitySpans = new Set<string>();
+  const { deduplicated: requirements, mergedCount } = deduplicateRequirements(
+    preliminaryRequirements
+  );
 
-  extraction.ambiguousWording.forEach((amb, idx) => {
-    const quoteOccurrences = findAllLiteralOccurrences(rawText, amb.quote);
-    const termOccurrences =
-      quoteOccurrences.length > 0
-        ? quoteOccurrences
-        : findAllLiteralOccurrences(rawText, amb.term);
-
-    const chosen = termOccurrences.find(
-      (occ) => !usedAmbiguitySpans.has(`${occ.startOffset}:${occ.endOffset}`)
+  if (mergedCount > 0) {
+    warnings.push(
+      `Duplicate requirement detector consolidated ${mergedCount} overlapping candidate entry(ies) while preserving all supporting evidence quotations.`
     );
+  }
 
-    if (!chosen) {
-      ungroundedQuoteTotal += 1;
-      return;
-    }
+  const { flags: ambiguities, ungroundedCount: ungroundedAmbiguities } =
+    detectAmbiguousExpressions(rawText, extraction.ambiguousWording);
+  ungroundedQuoteTotal += ungroundedAmbiguities;
 
-    usedAmbiguitySpans.add(`${chosen.startOffset}:${chosen.endOffset}`);
-    ambiguities.push({
-      id: `amb-${idx + 1}`,
-      term: amb.term,
-      evidence: chosen,
-      explanation: amb.explanation,
-      suggestedQuestion: amb.suggestedQuestion,
-    });
-  });
+  const {
+    contradictions,
+    milestoneNotes,
+    ungroundedWarnings,
+    ungroundedCount: ungroundedConflicts,
+  } = evaluatePotentialContradictions(
+    rawText,
+    extraction.potentialContradictions,
+    resolveSupportingQuotes
+  );
+  ungroundedQuoteTotal += ungroundedConflicts;
 
-  const contradictions: ContradictionFlag[] = [];
-  extraction.potentialContradictions.forEach((conflict, idx) => {
-    const { matched, ungroundedCount } = resolveSupportingQuotes(
-      rawText,
-      conflict.supportingQuotes,
-      new Map<string, number>()
-    );
-    ungroundedQuoteTotal += ungroundedCount;
-
-    if (matched.length >= 2 && matched[0] && matched[1]) {
-      const statements: [
-        ContradictionStatement,
-        ContradictionStatement,
-        ...ContradictionStatement[],
-      ] = [
-        { evidence: matched[0] },
-        { evidence: matched[1] },
-        ...matched.slice(2).map((evidence) => ({ evidence })),
-      ];
-
-      contradictions.push({
-        id: `conflict-${idx + 1}`,
-        summary: conflict.summary,
-        explanation: conflict.explanation,
-        statements,
-      });
-    } else {
-      warnings.push(
-        `Potential conflict ("${conflict.summary}") lacked two verbatim quotes and was omitted from verified conflict cards pending human inspection.`
-      );
-    }
-  });
+  warnings.push(...milestoneNotes, ...ungroundedWarnings);
 
   if (ungroundedQuoteTotal > 0) {
     warnings.push(
@@ -442,52 +415,20 @@ export function mapGeminiExtractionToAnalysisResult(
     );
   }
 
-  const questionSeen = new Set<string>();
-  const questions: ClarificationQuestion[] = [...extraction.clarificationQuestions]
-    .sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority])
-    .filter((q) => {
-      const norm = q.question.trim().toLowerCase();
-      if (!norm || questionSeen.has(norm)) return false;
-      questionSeen.add(norm);
-      return true;
-    })
-    .slice(0, 7)
-    .map((q, idx) => ({
-      id: `q-${idx + 1}`,
-      priority: q.priority,
-      impactArea: q.impactArea,
-      category: q.category,
-      question: q.question.trim(),
-      rationale: q.rationale.trim(),
-      relatedRequirementIds: [],
-    }));
+  const { questions, clientMessage } = buildPrioritizedClarificationQuestions(
+    extraction.clarificationQuestions,
+    requirements,
+    ambiguities,
+    contradictions,
+    context.projectType
+  );
 
-  const categorySignals = new Map<RequirementCategory, number>();
-  for (const req of requirements) {
-    categorySignals.set(req.category, (categorySignals.get(req.category) ?? 0) + 1);
-  }
-
-  const readinessStates: ReadinessCategoryState[] = READINESS_CATEGORIES.map((def) => {
-    let signalHint = "No verified or settled commitment yet.";
-    if (def.id === "budget" && categorySignals.has("budget")) {
-      signalHint = "Budget cue extracted as candidate — awaiting evidence verification and confirmation.";
-    } else if (def.id === "deadline" && categorySignals.has("deadline")) {
-      signalHint = "Timeline cue extracted as candidate — awaiting conflict check and confirmation.";
-    } else if (def.id === "pages_screens" && categorySignals.has("pages_screens")) {
-      signalHint = "Page/screen cue extracted — awaiting verification and sign-off.";
-    } else if (def.id === "functional_features" && categorySignals.has("functional")) {
-      signalHint = "Feature candidates extracted — awaiting verification and scope confirmation.";
-    }
-
-    return {
-      category: def.id,
-      label: def.label,
-      status: "unresolved",
-      reason: signalHint,
-    };
-  });
-
-  const readiness = computeReadinessScore(readinessStates);
+  const readiness = buildPhase4Readiness(
+    context,
+    requirements,
+    ambiguities,
+    contradictions
+  );
 
   const unresolvedItems: BriefListItem[] = requirements
     .filter((req) => req.status === "missing")
@@ -501,7 +442,7 @@ export function mapGeminiExtractionToAnalysisResult(
     unresolvedItems.push(
       toBriefItem(
         `conflict-decision-${idx + 1}`,
-        `Resolve potential conflict: ${flag.summary}`
+        `Resolve conflict candidate: ${flag.summary}`
       )
     );
   });
@@ -534,7 +475,7 @@ export function mapGeminiExtractionToAnalysisResult(
     analysisId,
     createdAt,
     processingMode: "gemini",
-    projectType: extraction.projectCategory.trim() || "Unclear project scope",
+    projectType: context.projectType,
     request: {
       rawText,
       submittedAt: createdAt,
@@ -545,7 +486,7 @@ export function mapGeminiExtractionToAnalysisResult(
     contradictions,
     readiness,
     brief: {
-      projectType: extraction.projectCategory.trim() || "Unclear project scope",
+      projectType: context.projectType,
       overview: {
         value: overviewDraft,
         originalGeneratedValue: overviewDraft,
@@ -607,10 +548,7 @@ export function mapGeminiExtractionToAnalysisResult(
     },
     deliverables: [],
     questions,
-    clientMessage: buildClientMessage(
-      extraction.projectCategory.trim() || "project",
-      questions
-    ),
+    clientMessage,
     warnings,
   };
 

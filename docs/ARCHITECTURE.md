@@ -16,8 +16,10 @@ BriefReady is a Next.js App Router application structured around strict separati
   - `validation/` — Zod schemas and request validation.
   - `security/` — Server config accessors, input bounds, privacy constants.
   - `readiness/` — Deterministic 9-category readiness calculator.
-  - `ai/` — Server-side Google Gemini SDK integration (`gemini-3.5-flash-lite`), structured JSON extraction schema, prompt-injection defense, timeout/retry handling, and conservative Phase 3 candidate mapping (`client.ts`, `prompt.ts`, `schema.ts`, `mapper.ts`, `index.ts`).
-  - `evidence/`, `classification/`, `ambiguity/`, `generators/` — Full deterministic verification & synthesis algorithms staged for Phases 4–8 (`text-export.ts` active).
+  - `ai/` — Server-side Google Gemini SDK integration (`gemini-3.5-flash-lite`), structured JSON extraction schema, prompt-injection defense, timeout/retry handling, and conservative candidate mapping (`client.ts`, `prompt.ts`, `schema.ts`, `mapper.ts`, `index.ts`).
+  - `classification/` — Project context recognition (`project-context.ts`), context-aware missing decision enrichment (`missing-decisions.ts`), requirement deduplication (`dedupe.ts`), topic-deduplicated clarification question synthesis (`questions.ts`), and Phase 4 readiness integration (`readiness.ts`).
+  - `ambiguity/` — Comprehensive subjective expression detection (`vague-terms.ts`) and milestone-safe conflict validation (`contradictions.ts`).
+  - `evidence/`, `generators/` — Full deterministic evidence normalization/semantic verification & final confirmed brief generators staged for Phases 5–8 (`text-export.ts` active).
 
 ## 2. Data Flow & AI Processing Pipeline
 

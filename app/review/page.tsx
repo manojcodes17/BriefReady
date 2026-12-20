@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, FilterX, Info } from "lucide-react";
 import { WorkspacePageFrame } from "@/components/animations/MotionPrimitives";
 import { OriginalRequestViewer } from "@/components/evidence/OriginalRequestViewer";
+import { AmbiguityWarnings } from "@/components/requirements/AmbiguityWarnings";
 import { ContradictionWarnings } from "@/components/requirements/ContradictionWarnings";
 import { ReadinessCard } from "@/components/requirements/ReadinessCard";
 import { RequirementCard } from "@/components/requirements/RequirementCard";
@@ -211,7 +212,9 @@ export default function ReviewPage() {
     <OriginalRequestViewer
       rawText={analysisResult.request.rawText}
       activeEvidence={selectedEvidence}
-      activeStatus={selectedRequirement?.status ?? null}
+      activeStatus={
+        selectedRequirement?.status ?? (selectedEvidence ? "unclear" : null)
+      }
       secondaryQuotes={secondaryQuotes}
       ambiguities={analysisResult.ambiguities}
     />
@@ -279,6 +282,13 @@ export default function ReviewPage() {
             contradictions={analysisResult.contradictions}
             onSelectEvidence={(reqId, evidence) => {
               selectEvidenceQuote(reqId, evidence);
+              setMobileTab("original");
+            }}
+          />
+          <AmbiguityWarnings
+            ambiguities={analysisResult.ambiguities}
+            onSelectEvidence={(ambId, evidence) => {
+              selectEvidenceQuote(ambId, evidence);
               setMobileTab("original");
             }}
           />

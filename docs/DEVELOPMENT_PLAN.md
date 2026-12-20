@@ -6,8 +6,8 @@
 |---|---|---|---|
 | **Phase 1** | Project foundation, tokens, types, Zod schemas, Zustand store, page shells, `POST /api/analyze` validation + 501, testing & docs | **Completed and verified (`2c4a5e7`)** | None |
 | **Phase 2** | Premium UI/UX implementation (landing page, split-screen workbench, editor, deliverables, questions, animations, ESLint 9 & local fonts) | **Completed and verified (`fad9502`)** | Phase 1 |
-| **Phase 3** | Official Google Gemini SDK integration (`gemini-3.5-flash-lite`), structured JSON extraction, prompt injection defense, timeout/retry/error mapping, Section 6 UI updates | **Completed and verified** | Phase 1, 2 |
-| **Phase 4** | Context-aware requirement extraction & candidate schema | Pending | Phase 3 |
+| **Phase 3** | Official Google Gemini SDK integration (`gemini-3.5-flash-lite`), structured JSON extraction, prompt injection defense, timeout/retry/error mapping, Section 6 UI updates | **Completed and verified (`d9c0d56`)** | Phase 1, 2 |
+| **Phase 4** | Context-aware project type recognition (`7+` project contexts), context-specific missing decisions, functional/non-functional extraction, comprehensive vague-word detection, milestone-safe conflict filtering, requirement deduplication, topic-deduplicated clarification questions, readiness integration | **Completed and verified** | Phase 3 |
 | **Phase 5** | Deterministic evidence verification, character offsets, semantic checks & highlighting | Pending | Phase 2, 4 |
 | **Phase 6** | Classification, ambiguity expression detection, contradiction detection | Pending | Phase 4, 5 |
 | **Phase 7** | Deterministic brief generator, editor, source labels, deliverables checklist | Pending | Phase 2, 6 |
