@@ -84,7 +84,11 @@ function inferQuestionTopicBucket(
   ) {
     return "design";
   }
-  if (/\b(pages?\s+and\s+screens|specific\s+pages|specific\s+five\s+pages|besides\s+the)\b/.test(lower)) {
+  if (
+    /\b(pages?\s+and\s+screens|specific\s+(?:names\s+and\s+purpose\s+of\s+(?:each\s+)?pages?|\w+\s+pages?)|specific\s+pages|named\s+pages|besides\s+the|(?:titles?|names?|contents?|purposes?|list|structure)\b.*\b(?:\w+\s+)?pages?)\b/.test(
+      lower
+    )
+  ) {
     return "pages_screens";
   }
   if (
@@ -97,6 +101,7 @@ function inferQuestionTopicBucket(
   }
   if (/\b(budget|cost|price|pricing|fee|ceiling|afford)\b/.test(lower)) return "budget";
 
+  if (category === "pages_screens") return "pages_screens";
   if (category === "hosting_deployment") return "hosting";
   if (category === "content_ownership") return "content";
   if (category === "design") return "design";
@@ -346,7 +351,9 @@ export function buildPrioritizedClarificationQuestions(
     if (!cleaned) continue;
     if (
       paymentsExcluded &&
-      /which\s+payment\s+gateway|integrate.*payment/i.test(cleaned)
+      /\b(?:online\s+payment|payment\s+(?:gateway|integration|processing|method|methods|option|options)|which\s+payment|stripe|razorpay|upi|paypal|integrate.*payment)\b/i.test(
+        cleaned
+      )
     ) {
       continue;
     }

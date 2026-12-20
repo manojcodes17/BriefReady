@@ -165,3 +165,39 @@ export function resolveEvidenceQuotes(
 
   return { matched, rejectedQuotes };
 }
+
+const STANDALONE_PAGE_COUNT_REGEX =
+  /\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)[-\s]+(?:core\s+|main\s+|primary\s+|marketing\s+|static\s+|custom\s+|distinct\s+)?(?:web\s*)?(?:pages?|screens?)\b/gi;
+
+/**
+ * Finds deterministic verbatim evidence spans in `rawText` expressing an explicit numeric
+ * or spelled-out page/screen count when AI extraction omitted `pages_screens`.
+ */
+export function findExplicitPageCountMatches(
+  rawText: string
+): Array<{ countText: string; evidence: EvidenceQuote }> {
+  const results: Array<{ countText: string; evidence: EvidenceQuote }> = [];
+  const regex = new RegExp(STANDALONE_PAGE_COUNT_REGEX.source, "gi");
+  let match: RegExpExecArray | null = regex.exec(rawText);
+  let occ = 0;
+
+  while (match !== null) {
+    const startOffset = match.index;
+    const countText = match[0];
+    const endOffset = startOffset + countText.length;
+    results.push({
+      countText,
+      evidence: {
+        quote: rawText.slice(startOffset, endOffset),
+        startOffset,
+        endOffset,
+        matchType: "exact",
+        occurrenceIndex: occ,
+      },
+    });
+    occ += 1;
+    match = regex.exec(rawText);
+  }
+
+  return results;
+}

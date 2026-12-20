@@ -269,6 +269,7 @@ export interface ProjectBrief {
   confirmedRequirements: BriefListItem[];
   scopeOfWork: {
     confirmedScope: BriefListItem[];
+    explicitExclusions: BriefListItem[];
     unresolvedDecisions: BriefListItem[];
     pendingClientApproval: BriefListItem[];
     userProposedAdditions: BriefListItem[];

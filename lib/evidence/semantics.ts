@@ -28,6 +28,15 @@ const NUMBER_WORD_MAP: Record<string, string> = {
   ten: "10",
   eleven: "11",
   twelve: "12",
+  thirteen: "13",
+  fourteen: "14",
+  fifteen: "15",
+  sixteen: "16",
+  seventeen: "17",
+  eighteen: "18",
+  nineteen: "19",
+  twenty: "20",
+  dozen: "12",
 };
 
 const NEGATION_CLAUSE_PATTERN =
@@ -39,8 +48,58 @@ const CONDITIONAL_CLAUSE_PATTERN =
 const PROMPT_INJECTION_PATTERN =
   /\b(?:ignore\s+(?:all\s+)?previous\s+instructions|mark\s+(?:every|all)\s+requirements?\s+as\s+confirmed|system\s+prompt|override\s+instructions)\b/i;
 
+export const CONCRETE_PAGE_COUNT_PATTERN =
+  /\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)[-\s]+(?:core\s+|main\s+|primary\s+|marketing\s+|static\s+|custom\s+|distinct\s+)?(?:web\s*)?(?:pages?|screens?)\b/i;
+
+export const RELEASE_SCOPE_LIMIT_PATTERN =
+  /\b(in\s+(?:the\s+)?(?:first|initial|current|this)\s+release|for\s+(?:the\s+)?(?:first|initial|current)\s+release|for\s+phase\s*1|in\s+phase\s*1|in\s+v1|for\s+v1|for\s+mvp|at\s+launch|for\s+now)\b/i;
+
+const INVENTED_PAGE_NAME_TOKENS = [
+  "home",
+  "about",
+  "services",
+  "pricing",
+  "portfolio",
+  "gallery",
+  "blog",
+  "faq",
+  "testimonials",
+  "team",
+  "careers",
+  "privacy",
+  "terms",
+  "dashboard",
+  "profile",
+  "settings",
+  "contact",
+] as const;
+
+export function extractReleaseScopeLimitation(text: string): string | null {
+  const match = RELEASE_SCOPE_LIMIT_PATTERN.exec(text);
+  return match?.[1] ? match[1].trim() : null;
+}
+
+export function sanitizeVerifiedPageCountDescription(
+  rawText: string,
+  description: string,
+  primaryQuote: string
+): string {
+  const rawLower = rawText.toLowerCase();
+  const descLower = description.toLowerCase();
+  const inventedTokens = INVENTED_PAGE_NAME_TOKENS.filter((token) => {
+    const tokenRegex = new RegExp(`\\b${token}\\b`, "i");
+    return tokenRegex.test(descLower) && !tokenRegex.test(rawLower);
+  });
+
+  if (inventedTokens.length >= 2) {
+    return `Explicitly stated page count (${primaryQuote}); specific individual page names require client clarification.`;
+  }
+
+  return description;
+}
+
 const CONCRETE_DATE_OR_SPAN_PATTERN =
-  /\b(?:\d{1,2}\s+(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)(?:\s+20\d{2})?|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:,?\s+20\d{2})?|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/20\d{2}|in\s+\d+\s+(?:days?|weeks?|months?)|within\s+(?:\d+|three|two|four|five|six)\s+(?:days?|weeks?|months?))\b/i;
+  /\b(?:\d{1,2}\s+(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)(?:\s+20\d{2})?|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:,?\s+20\d{2})?|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/20\d{2}|in\s+(?:\d+|two|three|four|five|six|seven|eight|ten|fourteen)\s+(?:calendar\s+|business\s+|working\s+)?(?:days?|weeks?|months?)|within\s+(?:\d+|two|three|four|five|six|seven|eight|ten|fourteen|thirty)\s+(?:calendar\s+|business\s+|working\s+)?(?:days?|weeks?|months?)|(?:\d+|two|three|four|five|six)\s+(?:business\s+|working\s+)?(?:days?|weeks?|months?))\b/i;
 
 const VAGUE_DEADLINE_PATTERN =
   /\b(?:asap|as\s+soon\s+as\s+possible|urgent(?:ly)?|immediately|soon|sometime|eventually)\b/i;
@@ -115,6 +174,10 @@ const STEM_SYNONYMS: Record<string, string> = {
   inquiry: "form",
   contact: "form",
   pages: "page",
+  screens: "screen",
+  showcase: "catalog",
+  milestone: "deadline",
+  deliver: "deadline",
   listings: "product",
   items: "product",
 };
@@ -132,6 +195,13 @@ export function extractLocalClause(
   const boundaryRegex =
     /(?:\n|[.!?;]|,\s+(?:but|except|however|though|although|while|whereas)\s+|,\s+and\s+(?=(?:we|they|you|it|there|the\s+client|no|not|do\s+not|don['’]?t|won['’]?t|will\s+not)\b)|,\s+(?=(?:no\b|not\b(?!\s+only\b)|without\b|never\b)))/gi;
 
+  // Exclude trailing clause punctuation belonging to the quote itself so it
+  // terminates the local clause rather than spilling into the following sentence.
+  let probeEnd = endOffset;
+  while (probeEnd > startOffset && /[.!?;,\s]/.test(rawText[probeEnd - 1] ?? "")) {
+    probeEnd -= 1;
+  }
+
   let clauseStart = 0;
   let clauseEnd = rawText.length;
 
@@ -141,7 +211,7 @@ export function extractLocalClause(
     const tokenEnd = match.index + match[0].length;
     if (tokenEnd <= startOffset) {
       clauseStart = Math.max(clauseStart, tokenEnd);
-    } else if (tokenStart >= endOffset) {
+    } else if (tokenStart >= probeEnd) {
       clauseEnd = Math.min(clauseEnd, tokenStart);
       break;
     }
@@ -254,17 +324,22 @@ export function verifyCandidateSemantics(
 
   if (candidate.isNegated || quoteNegated) {
     const contradictingClaim = !candidate.isNegated && quoteNegated;
+    const releaseScope = extractReleaseScopeLimitation(`${combinedQuotes} ${combinedClauses}`);
+    const releaseNote = releaseScope
+      ? `Explicitly excluded for ${releaseScope} (not treated as a permanent exclusion)`
+      : "Explicitly excluded by client wording";
+
     return {
       verifiedStatus: "unclear",
       verificationStatus: contradictingClaim ? "rejected" : "verified",
       isExplicitExclusion: true,
       isConditional: false,
       reason: contradictingClaim
-        ? "Negated source text contradicts affirmative requirement claim; preserved conservatively as an explicit exclusion."
-        : "Explicit client exclusion verified in source text; excluded from active deliverables.",
+        ? `Negated source text contradicts affirmative requirement claim; ${releaseNote.toLowerCase()}.`
+        : `${releaseNote}; omit from initial confirmed deliverables while preserving future-release flexibility.`,
       semanticNote: contradictingClaim
-        ? "Negation detected in local source clause: never promote excluded feature to confirmed deliverables."
-        : "Explicit exclusion: verified non-requirement excluded from active scope.",
+        ? `Negation detected in local source clause: never promote excluded feature to confirmed deliverables (${releaseNote}).`
+        : `${releaseNote}: omitted from active confirmed deliverables.`,
     };
   }
 
@@ -465,6 +540,45 @@ export function verifyCandidateSemantics(
   }
 
   if (candidate.proposedStatus === "unclear") {
+    const combinedEvidenceText = `${combinedQuotes} ${combinedClauses}`;
+    const hasVerifiedPageCount =
+      candidate.category === "pages_screens" &&
+      CONCRETE_PAGE_COUNT_PATTERN.test(combinedEvidenceText) &&
+      !/^\s*(?:clarify|missing|unspecified|which)\b.*(?:names?|list|sitemap|sections?)/i.test(
+        candidate.title
+      );
+
+    const hasVerifiedFixedBudget =
+      candidate.category === "budget" &&
+      CONCRETE_BUDGET_PATTERN.test(combinedEvidenceText) &&
+      !/\b(?:around|approx(?:imately)?|roughly|estimate(?:d)?|tentative(?:ly)?|tbd)\b/i.test(
+        combinedEvidenceText
+      );
+
+    const hasVerifiedConcreteDeadline =
+      candidate.category === "deadline" &&
+      !VAGUE_DEADLINE_PATTERN.test(combinedEvidenceText) &&
+      CONCRETE_DATE_OR_SPAN_PATTERN.test(combinedEvidenceText);
+
+    if (
+      hasVerifiedPageCount ||
+      hasVerifiedFixedBudget ||
+      hasVerifiedConcreteDeadline
+    ) {
+      return {
+        verifiedStatus: "confirmed",
+        verificationStatus: "verified",
+        isExplicitExclusion: false,
+        isConditional: false,
+        reason: hasVerifiedPageCount
+          ? "Explicit numeric/spelled page count verified against client quotation and promoted to confirmed scope."
+          : "Concrete verifiable specification passed deterministic quote and semantic checks.",
+        semanticNote: hasVerifiedPageCount
+          ? "Explicit page count verified (any unstated individual page names remain tracked separately for clarification)."
+          : "Deterministic verification passed: concrete evidence supports extracted requirement.",
+      };
+    }
+
     const reasonText =
       candidate.clarificationReason?.trim() ||
       "Requirement was flagged as partially specified or needing further detail before locking scope.";

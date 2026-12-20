@@ -178,11 +178,15 @@ export function buildPhase5Readiness(
         missingSignals.length > 0 ||
         categoryAmbiguities.length > 0)
     ) {
+      const reason =
+        def.id === "pages_screens" && missingSignals.length > 0
+          ? `Page count is confirmed, while ${missingSignals.length + openUnclearSignals.length} open question(s) (individual page names / structure) remain before Pages or screens is settled.`
+          : `${confirmedSignals.length} verified commitment(s) present, but ${openUnclearSignals.length + missingSignals.length + categoryAmbiguities.length} open question(s) or ambiguities remain in this category.`;
       return {
         category: def.id,
         label: def.label,
         status: "unresolved",
-        reason: `${confirmedSignals.length} verified commitment(s) present, but ${openUnclearSignals.length + missingSignals.length + categoryAmbiguities.length} open question(s) or ambiguities remain in this category.`,
+        reason,
       };
     }
 

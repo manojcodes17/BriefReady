@@ -193,7 +193,8 @@ describe("Phase 5 deterministic evidence verification engine", () => {
     expect(approxBudgetCheck.requirement.status).toBe("unclear");
   });
 
-  it("settles qualifying readiness categories on detailed verified requests while blocking ambiguous/conflicting ones", () => {
+  it("settles qualifying readiness categories on detailed verified requests while blocking ambiguous/conflicting ones and keeping count-only page scope open", () => {
+    // 1. Page count stated WITHOUT naming individual pages keeps pages_screens unresolved
     const detailedRaw = REQUIRED_TEST_SCENARIOS[1]!.requestText;
     const detailedExtraction: RawGeminiExtraction = {
       projectCategory: "Business website",
@@ -236,8 +237,34 @@ describe("Phase 5 deterministic evidence verification engine", () => {
       clarificationQuestions: [],
     };
 
-    const settledResult = mapGeminiExtractionToAnalysisResult(
+    const countOnlyResult = mapGeminiExtractionToAnalysisResult(
       detailedRaw,
+      detailedExtraction,
+      "gemini-3.5-flash-lite"
+    );
+
+    expect(countOnlyResult.readiness.settledCount).toBe(3);
+    expect(countOnlyResult.readiness.summaryLabel).toBe("3 of 9 decisions settled");
+    expect(
+      countOnlyResult.readiness.categories
+        .filter((c) => c.status === "settled")
+        .map((c) => c.category)
+        .sort()
+    ).toEqual(["budget", "deadline", "functional_features"]);
+    expect(
+      countOnlyResult.readiness.categories.find((c) => c.category === "pages_screens")
+        ?.status
+    ).toBe("unresolved");
+    expect(countOnlyResult.deliverables.map((d) => d.title)).toEqual([
+      "Five-page website",
+      "Contact form",
+    ]);
+
+    // 2. When explicit page count AND individual named pages are provided, pages_screens settles
+    const namedPagesRaw =
+      "We need a five-page website (Home, About, Services, Portfolio, and Contact pages) with a contact form. Our budget is ₹25,000 and delivery is required by 15 January 2027.";
+    const settledResult = mapGeminiExtractionToAnalysisResult(
+      namedPagesRaw,
       detailedExtraction,
       "gemini-3.5-flash-lite"
     );
@@ -420,5 +447,189 @@ describe("Phase 5 deterministic evidence verification engine", () => {
     for (const item of result.brief.scopeOfWork.unresolvedDecisions) {
       expect(item.text).not.toContain("?:");
     }
+  });
+
+  it("confirms explicit spelled/numeric page counts, isolates release-limited exclusions out of pending approvals, and builds an evidence-backed overview without ambiguous wording or internal stats", () => {
+    const rawText = [
+      "We need a modern business website with an inquiry form.",
+      "The website must have five pages.",
+      "We do not require online payments in the first release.",
+      "Our budget is ₹60,000.",
+      "Deliver an initial prototype within 5 days and final delivery by 20 February 2027.",
+      "If the budget permits, we may add customer accounts in a later phase.",
+    ].join(" ");
+
+    const extraction: RawGeminiExtraction = {
+      projectCategory: "Business website",
+      // Raw AI summary intentionally contains "modern" to prove overview sanitizes & ignores raw AI summary prose
+      summaryNotice:
+        "Modern 5-page business website with inquiry form, Home/About/Services/Portfolio/Contact pages, ₹60,000 budget.",
+      candidateRequirements: [
+        {
+          category: "pages_screens",
+          title: "Five pages",
+          // Deliberately mark unclear + invent Home/About to verify deterministic override & sanitization
+          description: "The website must have 5 pages (Home, About, Services, Portfolio, Contact).",
+          proposedStatus: "unclear",
+          supportingQuotes: ["The website must have five pages."],
+          clarificationReason: "Individual page names are omitted.",
+        },
+        {
+          category: "functional",
+          title: "Inquiry form",
+          description: "Include a customer inquiry form.",
+          proposedStatus: "confirmed",
+          supportingQuotes: ["inquiry form"],
+        },
+        {
+          category: "budget",
+          title: "Budget of ₹60,000",
+          description: "Total budget is ₹60,000.",
+          proposedStatus: "confirmed",
+          supportingQuotes: ["Our budget is ₹60,000."],
+        },
+        {
+          category: "deadline",
+          title: "Initial prototype milestone",
+          description: "Initial prototype due within 5 days.",
+          proposedStatus: "confirmed",
+          supportingQuotes: ["initial prototype within 5 days"],
+        },
+        {
+          category: "deadline",
+          title: "Final delivery deadline",
+          description: "Final website delivery by 20 February 2027.",
+          proposedStatus: "confirmed",
+          supportingQuotes: ["final delivery by 20 February 2027"],
+        },
+      ],
+      conditionalRequirements: [
+        {
+          title: "Customer accounts",
+          description: "Optional customer login accounts in a later phase.",
+          conditionSummary: "If the budget permits in a later phase",
+          supportingQuotes: ["If the budget permits, we may add customer accounts in a later phase."],
+        },
+      ],
+      explicitExclusions: [
+        {
+          title: "Online payments",
+          description: "Online payment integration is not required in the first release.",
+          supportingQuotes: ["We do not require online payments in the first release."],
+        },
+      ],
+      ambiguousWording: [],
+      missingDecisions: [
+        {
+          category: "technical",
+          title: "Payment gateway setup",
+          description: "Choose a payment gateway provider.",
+          rationale: "For online transactions.",
+        },
+      ],
+      potentialContradictions: [],
+      clarificationQuestions: [
+        {
+          priority: "high",
+          impactArea: "scope",
+          category: "functional",
+          question: "Which payment gateway should we integrate for checkout?",
+          rationale: "Payment setup.",
+        },
+        {
+          priority: "high",
+          impactArea: "scope",
+          category: "functional",
+          question: "Should optional customer accounts be added later if budget permits?",
+          rationale: "Optional Phase 2 feature.",
+        },
+      ],
+    };
+
+    const result = mapGeminiExtractionToAnalysisResult(
+      rawText,
+      extraction,
+      "gemini-3.5-flash-lite"
+    );
+
+    // 1. Explicit page-count confirmed, client_stated, in confirmedScope & deliverables, NO invented page names
+    const pageReq = result.requirements.find((r) => r.title === "Five pages");
+    expect(pageReq?.status).toBe("confirmed");
+    expect(pageReq?.sourceType).toBe("client_stated");
+    expect(pageReq?.description).not.toMatch(/\b(?:Home|About|Services|Portfolio|Contact)\b/);
+    expect(
+      result.brief.scopeOfWork.confirmedScope.some((item) =>
+        item.text.includes("Five pages")
+      )
+    ).toBe(true);
+    expect(result.deliverables.map((d) => d.title)).toEqual([
+      "Five pages",
+      "Inquiry form",
+    ]);
+
+    // Unspecified individual page names remain a separate missing question and keep pages_screens unresolved
+    const pageNamesMissing = result.requirements.find(
+      (r) => r.category === "pages_screens" && r.status === "missing"
+    );
+    expect(pageNamesMissing).toBeDefined();
+    expect(
+      result.readiness.categories.find((c) => c.category === "pages_screens")?.status
+    ).toBe("unresolved");
+    expect(
+      result.readiness.categories.find((c) => c.category === "budget")?.status
+    ).toBe("settled");
+    expect(
+      result.readiness.categories.find((c) => c.category === "deadline")?.status
+    ).toBe("settled");
+
+    // 2. Explicit exclusion is in dedicated explicitExclusions bucket, NOT pendingClientApproval, NOT deliverables
+    expect(result.brief.scopeOfWork.explicitExclusions).toHaveLength(1);
+    const exclItem = result.brief.scopeOfWork.explicitExclusions[0]!;
+    expect(exclItem.text).toContain("Online payments");
+    expect(exclItem.text).toContain("Excluded in the first release");
+    expect(exclItem.text).not.toContain("Excluded for in the");
+    expect(exclItem.text).toContain("We do not require online payments in the first release.");
+    expect(exclItem.text).not.toMatch(/permanent/i);
+    expect(exclItem.sourceType).toBe("client_stated");
+
+    expect(
+      result.brief.scopeOfWork.pendingClientApproval.some((i) =>
+        /online payments/i.test(i.text)
+      )
+    ).toBe(false);
+    expect(
+      result.brief.scopeOfWork.pendingClientApproval.some((i) =>
+        /Customer accounts/i.test(i.text)
+      )
+    ).toBe(true);
+
+    // No spurious missing requirement card or question for explicitly excluded payments
+    expect(
+      result.requirements.some(
+        (r) => r.status === "missing" && /payment/i.test(`${r.title} ${r.description}`)
+      )
+    ).toBe(false);
+    expect(
+      result.questions.some((q) => /payment\s+gateway/i.test(q.question))
+    ).toBe(false);
+
+    // Optional customer accounts question capped below High
+    const accountQuestion = result.questions.find((q) =>
+      /customer\s+accounts/i.test(q.question)
+    );
+    expect(accountQuestion?.priority).not.toBe("high");
+
+    // 3. Evidence-backed overview: preserves ₹60,000 & both milestones, excludes "modern" & internal stats
+    expect(result.brief.overview.sourceType).toBe("client_stated");
+    expect(result.brief.overview.value).not.toMatch(/\bmodern\b/i);
+    expect(result.brief.overview.value).not.toMatch(/passed deterministic quote/i);
+    expect(result.brief.overview.value).toContain("₹60,000");
+    expect(result.brief.overview.value).toContain("initial prototype within 5 days");
+    expect(result.brief.overview.value).toContain("final delivery by 20 February 2027");
+    expect(result.brief.humanReviewNotice).toBe("Draft — Requires Human Review");
+    expect(result.brief.budget.value).toContain("₹60,000");
+    expect(result.brief.timeline.value).toContain("initial prototype within 5 days");
+    expect(result.brief.timeline.value).toContain("final delivery by 20 February 2027");
+    expect(result.ambiguities.map((a) => a.term)).toContain("modern");
   });
 });

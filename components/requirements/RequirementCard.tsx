@@ -82,6 +82,16 @@ export function RequirementCard({
 
         <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
           <StatusBadge status={requirement.status} />
+          {requirement.title.startsWith("Explicit exclusion:") && (
+            <span className="inline-flex items-center rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+              Out of scope
+            </span>
+          )}
+          {requirement.title.startsWith("Conditional:") && (
+            <span className="inline-flex items-center rounded-full border border-status-unclear-border bg-status-unclear-bg/60 px-2.5 py-0.5 text-xs font-medium text-status-unclear">
+              Conditional
+            </span>
+          )}
           <SourceLabel sourceType={requirement.sourceType} />
         </div>
       </div>

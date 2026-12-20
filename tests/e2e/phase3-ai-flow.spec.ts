@@ -132,6 +132,7 @@ function createMockedGeminiApiResult(rawText: string) {
       confirmedRequirements: [],
       scopeOfWork: {
         confirmedScope: [],
+        explicitExclusions: [],
         unresolvedDecisions: [
           {
             id: "unresolved-1",
@@ -616,6 +617,45 @@ test.describe("Phase 3 live intake workflow (mocked /api/analyze integration)", 
           },
         ],
       },
+      brief: {
+        ...createMockedGeminiApiResult(requestText).brief,
+        overview: {
+          value:
+            "Verified business website scope: Five-page website; contact form. Verified budget: \"Our budget is ₹25,000\". Verified schedule commitments: \"15 January 2027\". Explicit exclusions: Online payments.",
+          originalGeneratedValue:
+            "Verified business website scope: Five-page website; contact form. Verified budget: \"Our budget is ₹25,000\". Verified schedule commitments: \"15 January 2027\". Explicit exclusions: Online payments.",
+          sourceType: "client_stated",
+          isEdited: false,
+          linkedRequirementIds: ["req-1", "req-2"],
+        },
+        scopeOfWork: {
+          confirmedScope: [
+            {
+              id: "scope-1",
+              text: "Five-page website — Deliver a five-page website.",
+              originalGeneratedText:
+                "Five-page website — Deliver a five-page website.",
+              sourceType: "client_stated",
+              isEdited: false,
+              linkedRequirementIds: ["req-1"],
+            },
+          ],
+          explicitExclusions: [
+            {
+              id: "excl-1",
+              text: 'Explicit exclusion: Online payments — Explicitly excluded. Client excluded online payments. (Source quote: "We do not require online payments.")',
+              originalGeneratedText:
+                'Explicit exclusion: Online payments — Explicitly excluded. Client excluded online payments. (Source quote: "We do not require online payments.")',
+              sourceType: "client_stated",
+              isEdited: false,
+              linkedRequirementIds: ["req-3"],
+            },
+          ],
+          unresolvedDecisions: [],
+          pendingClientApproval: [],
+          userProposedAdditions: [],
+        },
+      },
       deliverables: [
         {
           id: "del-1",
@@ -666,10 +706,13 @@ test.describe("Phase 3 live intake workflow (mocked /api/analyze integration)", 
         .evaluate((el) => el.getBoundingClientRect().top);
       expect(panelTop).toBeGreaterThanOrEqual(headerBottom - 4);
     } else {
-      // Navigate to Brief while preserving Zustand memory, then verify anchor scroll
+      // Navigate to Brief while preserving Zustand memory, verify exclusions bucket & anchor scroll
       await page.getByRole("link", { name: "Open Project Brief" }).click();
       await expect(page).toHaveURL(/\/brief$/);
       await expect(page.getByText("0 of 2 completed")).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: /Explicit exclusions \/ Out of scope/i })
+      ).toBeVisible();
       await expect(
         page.getByRole("checkbox", { name: /Five-page website/i })
       ).toBeVisible();

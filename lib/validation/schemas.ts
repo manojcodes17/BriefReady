@@ -294,6 +294,7 @@ export const ProjectBriefSchema = z.strictObject({
   confirmedRequirements: z.array(BriefListItemSchema),
   scopeOfWork: z.strictObject({
     confirmedScope: z.array(BriefListItemSchema),
+    explicitExclusions: z.array(BriefListItemSchema).default([]),
     unresolvedDecisions: z.array(BriefListItemSchema),
     pendingClientApproval: z.array(BriefListItemSchema),
     userProposedAdditions: z.array(BriefListItemSchema),

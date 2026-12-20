@@ -432,15 +432,6 @@ export function createDevPreviewFixture(): AnalysisResult {
           isEdited: false,
           linkedRequirementIds: ["req-catalog"],
         },
-        {
-          id: "cb-3",
-          text: "Explicit exclusion: no online payment integration in this release.",
-          originalGeneratedText:
-            "Explicit exclusion: no online payment integration in this release.",
-          sourceType: "client_stated",
-          isEdited: false,
-          linkedRequirementIds: ["req-catalog"],
-        },
       ],
       scopeOfWork: {
         confirmedScope: [
@@ -457,6 +448,17 @@ export function createDevPreviewFixture(): AnalysisResult {
             text: "Searchable product catalog with 120-item CSV import.",
             originalGeneratedText:
               "Searchable product catalog with 120-item CSV import.",
+            sourceType: "client_stated",
+            isEdited: false,
+            linkedRequirementIds: ["req-catalog"],
+          },
+        ],
+        explicitExclusions: [
+          {
+            id: "excl-1",
+            text: 'Explicit exclusion: online payments — Excluded for this release (revisit in future releases). (Source quote: "We do not require online payments in this release.")',
+            originalGeneratedText:
+              'Explicit exclusion: online payments — Excluded for this release (revisit in future releases). (Source quote: "We do not require online payments in this release.")',
             sourceType: "client_stated",
             isEdited: false,
             linkedRequirementIds: ["req-catalog"],

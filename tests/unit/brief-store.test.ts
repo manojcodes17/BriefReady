@@ -66,6 +66,7 @@ function buildTestAnalysisResult(): AnalysisResult {
       confirmedRequirements: [],
       scopeOfWork: {
         confirmedScope: [],
+        explicitExclusions: [],
         unresolvedDecisions: [],
         pendingClientApproval: [],
         userProposedAdditions: [],

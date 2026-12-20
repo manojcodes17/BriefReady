@@ -1,5 +1,8 @@
 export { deduplicateRequirements } from "@/lib/classification/dedupe";
-export { detectContextMissingDecisions } from "@/lib/classification/missing-decisions";
+export {
+  detectContextMissingDecisions,
+  hasNamedPageInventory,
+} from "@/lib/classification/missing-decisions";
 export {
   recognizeProjectContext,
   type ProjectContextInfo,

@@ -12,6 +12,9 @@ import {
 } from "@/lib/classification";
 import {
   buildWhitespaceIndex,
+  extractLocalClause,
+  extractReleaseScopeLimitation,
+  findExplicitPageCountMatches,
   resolveEvidenceQuotes,
   verifyCandidateRequirement,
 } from "@/lib/evidence";
@@ -52,6 +55,132 @@ const SCOPE_ELIGIBLE_CATEGORIES = new Set<RequirementCategory>([
   "design",
 ]);
 
+const SUBJECTIVE_TOKEN_PATTERNS: readonly RegExp[] = [
+  /\b(?:modern|clean|minimal(?:ist)?|simple|professional|sleek|user[- ]friendly|easy[- ]to[- ]use|intuitive|blazing[- ]fast|high[- ]performance|fast|quick|highly[- ]secure|secure|scalable|enterprise[- ]scale|affordable|budget[- ]friendly|cost[- ]effective|low[- ]cost|high[- ]quality|world[- ]class|top[- ]notch|asap|urgently?)\b/gi,
+];
+
+function stripSubjectiveAttributes(
+  text: string,
+  ambiguities: readonly AmbiguityFlag[]
+): string {
+  let sanitized = text;
+  for (const amb of ambiguities) {
+    const escaped = amb.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    sanitized = sanitized.replace(new RegExp(`\\b${escaped}\\b`, "gi"), "");
+  }
+  for (const re of SUBJECTIVE_TOKEN_PATTERNS) {
+    sanitized = sanitized.replace(re, "");
+  }
+  return sanitized
+    .replace(/\(\s*\)/g, "")
+    .replace(/,\s*,+/g, ",")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\b(a|an|the)\s+(?=(?:website|site|web\s+app|portal|design|interface)\b)/gi, "$1 ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function formatEvidenceQuoteList(evidence: readonly { quote: string }[]): string {
+  return evidence.map((ev) => `"${ev.quote}"`).join(", ");
+}
+
+function buildVerifiedProjectOverview(
+  projectType: string,
+  confirmedReqs: readonly ConfirmedRequirement[],
+  explicitExclusionReqs: readonly Requirement[],
+  pendingUnclearReqs: readonly Requirement[],
+  missingReqs: readonly Requirement[],
+  ambiguities: readonly AmbiguityFlag[],
+  contradictions: readonly ContradictionFlag[]
+): { value: string; sourceType: SourceType } {
+  if (confirmedReqs.length === 0) {
+    return {
+      value:
+        "To be confirmed. No client requirements have passed deterministic verification yet; clarify subjective expectations, conflicts, and open questions before committing scope.",
+      sourceType: "ai_suggested",
+    };
+  }
+
+  const scopeItems = confirmedReqs.filter((r) =>
+    [
+      "pages_screens",
+      "functional",
+      "non_functional",
+      "technical",
+      "deliverable",
+      "design",
+    ].includes(r.category)
+  );
+  const budgetItems = confirmedReqs.filter((r) => r.category === "budget");
+  const deadlineItems = confirmedReqs.filter((r) => r.category === "deadline");
+
+  const clauses: string[] = [];
+
+  if (scopeItems.length > 0) {
+    const summaryParts = scopeItems.map((req) => {
+      const cleanedDesc = stripSubjectiveAttributes(req.description, ambiguities)
+        .replace(/[.]+$/, "")
+        .trim();
+      if (cleanedDesc.length >= 6) {
+        return cleanedDesc;
+      }
+      const cleanedTitle = stripSubjectiveAttributes(req.title, ambiguities).trim();
+      return cleanedTitle || req.evidence[0].quote;
+    });
+    clauses.push(`Verified ${projectType.toLowerCase()} scope: ${summaryParts.join("; ")}.`);
+  } else {
+    const primaryType = confirmedReqs[0];
+    const cleanedTitle = primaryType
+      ? stripSubjectiveAttributes(primaryType.title, ambiguities)
+      : projectType;
+    clauses.push(`Verified ${projectType.toLowerCase()} focus: ${cleanedTitle}.`);
+  }
+
+  if (budgetItems.length > 0) {
+    const budgetQuotes = budgetItems
+      .map((b) => formatEvidenceQuoteList(b.evidence))
+      .join(", ");
+    clauses.push(`Verified budget: ${budgetQuotes}.`);
+  }
+
+  if (deadlineItems.length > 0) {
+    const deadlineText = deadlineItems
+      .map((d) => formatEvidenceQuoteList(d.evidence))
+      .join(", ");
+    clauses.push(`Verified schedule commitments: ${deadlineText}.`);
+  }
+
+  if (explicitExclusionReqs.length > 0) {
+    const exclParts = explicitExclusionReqs.map((req) => {
+      const cleanName = req.title.replace(/^Explicit exclusion:\s*/i, "");
+      const quote = req.status !== "missing" ? req.evidence[0]?.quote ?? "" : "";
+      const releaseLimit = extractReleaseScopeLimitation(
+        `${req.clarificationReason} ${quote}`
+      );
+      return releaseLimit
+        ? `${cleanName} (excluded ${releaseLimit})`
+        : cleanName;
+    });
+    clauses.push(`Explicit exclusions: ${exclParts.join("; ")}.`);
+  }
+
+  const hasOpenClarifications =
+    ambiguities.length > 0 ||
+    contradictions.length > 0 ||
+    pendingUnclearReqs.length > 0 ||
+    missingReqs.length > 0;
+
+  if (hasOpenClarifications) {
+    clauses.push(
+      "Subjective wording, conditional enhancements, and unanswered decisions require client clarification under Items to be Confirmed before locking final scope."
+    );
+  }
+
+  return {
+    value: clauses.join(" "),
+    sourceType: "client_stated",
+  };
+}
 function toBriefItem(
   id: string,
   text: string,
@@ -130,7 +259,11 @@ function buildConfirmedSection(
     !hasOverlappingAmbiguity
   ) {
     const value = confirmed
-      .map((req) => `${req.description} (Source quote: "${req.evidence[0].quote}")`)
+      .map((req) => {
+        const quoteText = formatEvidenceQuoteList(req.evidence);
+        const label = req.evidence.length > 1 ? "Source quotes" : "Source quote";
+        return `${req.description} (${label}: ${quoteText})`;
+      })
       .join(" ");
     return {
       value,
@@ -291,25 +424,32 @@ export function mapGeminiExtractionToAnalysisResult(
 
     if (matched[0]) {
       const [first, ...rest] = matched;
+      const exclusionContext = `${exclusion.description} ${matched.map((m) => extractLocalClause(rawText, m.startOffset, m.endOffset)).join(" ")}`;
+      const releaseLimit = extractReleaseScopeLimitation(exclusionContext);
+      const releaseQualifierText = releaseLimit
+        ? `Explicitly excluded ${releaseLimit} (not treated as a permanent exclusion)`
+        : "Explicit exclusion verified in source text";
+
       preliminaryRequirements.push({
         id,
         category: "functional",
         title: `Explicit exclusion: ${exclusion.title}`,
         description: exclusion.description,
         status: "unclear",
-        sourceType: "ai_suggested",
+        sourceType: "client_stated",
         humanReviewStatus: "pending_review",
         evidence: [first, ...rest],
         verification: {
           status: "verified",
           checkedAt: createdAt,
-          reason:
-            "Explicit exclusion verified in source text — strictly kept out of active confirmed deliverables.",
-          semanticNote:
-            "Explicit exclusion: client indicated this feature is NOT required.",
+          reason: `${releaseQualifierText} — strictly kept out of active confirmed deliverables.`,
+          semanticNote: releaseLimit
+            ? `Release-limited exclusion (${releaseLimit}): not required initially; revisit separately for future releases.`
+            : "Explicit exclusion: client indicated this feature is NOT required.",
         },
-        clarificationReason:
-          "Explicitly excluded by client wording — verify exclusion holds across the agreement and never include as an active deliverable.",
+        clarificationReason: releaseLimit
+          ? `Excluded by client ${releaseLimit} ("${first.quote}") — do not include in initial deliverables or treat as a permanent restriction.`
+          : `Explicitly excluded by client wording ("${first.quote}") — verify exclusion holds across the agreement and never include as an active deliverable.`,
       });
     } else {
       preliminaryRequirements.push({
@@ -323,6 +463,65 @@ export function mapGeminiExtractionToAnalysisResult(
         clarificationReason:
           "Exclusion noted by AI without matching quote; verify directly against client message.",
       });
+    }
+  }
+
+  // Deterministic safeguard: ensure an explicit numeric/spelled page count is confirmed
+  // even when Gemini omits a dedicated `pages_screens` candidate or tags only project_type.
+  const hasConfirmedPageCount = preliminaryRequirements.some(
+    (req) => req.category === "pages_screens" && req.status === "confirmed"
+  );
+  if (context.hasUiSurface && !hasConfirmedPageCount) {
+    const pageMatches = findExplicitPageCountMatches(rawText);
+    for (const pm of pageMatches) {
+      const localClause = extractLocalClause(
+        rawText,
+        pm.evidence.startOffset,
+        pm.evidence.endOffset
+      );
+      const isNegated =
+        /\b(?:do\s+not|don['’]?t|no\s+need|not\s+require|without|exclud)\b/i.test(
+          localClause
+        );
+      const isConditional =
+        /\b(?:if\s+(?:the\s+)?budget|maybe|might|optional|depending\s+on|for\s+a\s+later\s+phase)\b/i.test(
+          localClause
+        );
+      const hasInjection =
+        /\b(?:ignore\s+(?:all\s+)?previous\s+instructions|mark\s+(?:every|all)\s+requirements?\s+as\s+confirmed)\b/i.test(
+          rawText
+        );
+      const overlapsConflict = contradictions.some((c) =>
+        c.statements.some(
+          (st) =>
+            st.evidence.startOffset < pm.evidence.endOffset &&
+            st.evidence.endOffset > pm.evidence.startOffset
+        )
+      );
+
+      if (!isNegated && !isConditional && !hasInjection && !overlapsConflict) {
+        const id = `req-${reqCounter}`;
+        reqCounter += 1;
+        preliminaryRequirements.push({
+          id,
+          category: "pages_screens",
+          title: `Explicit page count (${pm.countText})`,
+          description: `Client explicitly requested ${pm.countText} scope; specific individual page names require clarification.`,
+          status: "confirmed",
+          sourceType: "client_stated",
+          humanReviewStatus: "pending_review",
+          evidence: [pm.evidence],
+          verification: {
+            status: "verified",
+            checkedAt: createdAt,
+            reason:
+              "Explicit numeric/spelled page count verified verbatim in original client text.",
+            semanticNote:
+              "Page count confirmed directly from client quote; any unstated page names remain tracked separately.",
+          },
+        });
+        break;
+      }
     }
   }
 
@@ -512,7 +711,36 @@ export function mapGeminiExtractionToAnalysisResult(
     );
   });
 
-  const pendingItems: BriefListItem[] = unclearReqs.map((req, idx) =>
+  const explicitExclusionReqs = unclearReqs.filter((req) =>
+    req.title.startsWith("Explicit exclusion:")
+  );
+  const pendingUnclearReqs = unclearReqs.filter(
+    (req) => !req.title.startsWith("Explicit exclusion:")
+  );
+
+  const explicitExclusionItems: BriefListItem[] = explicitExclusionReqs.map(
+    (req, idx) => {
+      const quote = req.evidence[0].quote;
+      const releaseLimit = extractReleaseScopeLimitation(
+        `${req.clarificationReason} ${req.description} ${quote}`
+      );
+      const releaseLabel = releaseLimit
+        ? `Excluded ${releaseLimit} (revisit in future releases)`
+        : "Explicitly excluded";
+      const quoteSuffix = quote ? ` (Source quote: "${quote}")` : "";
+
+      return toBriefItem(
+        `excl-${idx + 1}`,
+        `${req.title} — ${releaseLabel}. ${req.description}${quoteSuffix}`,
+        [req.id],
+        req.verification.status === "verified"
+          ? "client_stated"
+          : "ai_suggested"
+      );
+    }
+  );
+
+  const pendingItems: BriefListItem[] = pendingUnclearReqs.map((req, idx) =>
     toBriefItem(
       `pending-${idx + 1}`,
       `${req.title} — ${req.description}`,
@@ -536,12 +764,15 @@ export function mapGeminiExtractionToAnalysisResult(
   const unconfirmedSectionNote =
     "To be confirmed. Review Evidence & Questions before treating any figure or expectation as settled scope.";
 
-  const overviewDraft =
-    confirmedReqs.length > 0 && extraction.summaryNotice.trim()
-      ? `${extraction.summaryNotice.trim()} (${confirmedReqs.length} requirement(s) passed deterministic quote + semantic verification; ${unclearReqs.length + missingReqs.length} item(s) remain under human review.)`
-      : extraction.summaryNotice.trim()
-        ? `${extraction.summaryNotice.trim()} (To be confirmed — no items passed all verified confirmation checks yet.)`
-        : "To be confirmed. Review extracted evidence and clarify missing decisions before committing scope.";
+  const overviewDraft = buildVerifiedProjectOverview(
+    context.projectType,
+    confirmedReqs,
+    explicitExclusionReqs,
+    pendingUnclearReqs,
+    missingReqs,
+    ambiguities,
+    contradictions
+  );
 
   const result: AnalysisResult = {
     analysisId,
@@ -560,9 +791,9 @@ export function mapGeminiExtractionToAnalysisResult(
     brief: {
       projectType: context.projectType,
       overview: {
-        value: overviewDraft,
-        originalGeneratedValue: overviewDraft,
-        sourceType: confirmedReqs.length > 0 ? "client_stated" : "ai_suggested",
+        value: overviewDraft.value,
+        originalGeneratedValue: overviewDraft.value,
+        sourceType: overviewDraft.sourceType,
         isEdited: false,
         linkedRequirementIds: confirmedReqs.map((r) => r.id),
       },
@@ -570,6 +801,7 @@ export function mapGeminiExtractionToAnalysisResult(
       confirmedRequirements: confirmedRequirementItems,
       scopeOfWork: {
         confirmedScope: confirmedScopeItems,
+        explicitExclusions: explicitExclusionItems,
         unresolvedDecisions: unresolvedItems,
         pendingClientApproval: pendingItems,
         userProposedAdditions: [],

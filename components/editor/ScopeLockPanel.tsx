@@ -93,12 +93,18 @@ export function ScopeLockPanel({
       </CardHeader>
 
       <CardContent className="space-y-6">
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2">
           <ScopeBucket
             title="Confirmed scope"
             description="Backed by verified client quotations"
             items={scopeOfWork.confirmedScope}
             emptyText="No confirmed scope items."
+          />
+          <ScopeBucket
+            title="Explicit exclusions / Out of scope"
+            description="Verified non-requirements and release-scoped exclusions (never added to deliverables)"
+            items={scopeOfWork.explicitExclusions ?? []}
+            emptyText="No explicit exclusions recorded."
           />
           <ScopeBucket
             title="Unresolved decisions"
@@ -108,7 +114,7 @@ export function ScopeLockPanel({
           />
           <ScopeBucket
             title="Pending client approval"
-            description="Conditional or ambiguous requests"
+            description="Conditional or ambiguous requests awaiting sign-off"
             items={scopeOfWork.pendingClientApproval}
             emptyText="No pending approvals."
           />

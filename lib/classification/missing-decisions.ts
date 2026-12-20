@@ -88,8 +88,6 @@ const CONTEXT_SPECIFIC_TEMPLATES: Partial<
       description: "Exact list of required pages and page sections is incomplete.",
       rationale: "Confirms exact layout and build count before design starts.",
       topicKey: "pages_screens",
-      satisfiedPattern:
-        /\b(\d+|five|three|four|six|seven|eight|ten)-?\s*pages?\b/i,
     },
     {
       category: "design",
@@ -279,8 +277,7 @@ function hasExistingTopicOrCategory(
         template.topicKey === "hosting" ||
         template.topicKey === "content" ||
         template.topicKey === "acceptance" ||
-        template.topicKey === "revisions" ||
-        template.topicKey === "pages_screens")
+        template.topicKey === "revisions")
     ) {
       return true;
     }
@@ -304,9 +301,6 @@ function hasExistingTopicOrCategory(
     ) {
       return true;
     }
-    if (template.topicKey === "pages_screens" && req.category === "pages_screens") {
-      return true;
-    }
   }
 
   return false;
@@ -314,6 +308,67 @@ function hasExistingTopicOrCategory(
 
 const PAYMENT_EXCLUSION_TEXT_PATTERN =
   /\b(?:do\s+not|don['’]?t|no\s+need\s+for|no\s+online|without|exclud(?:e|ing)|not)\s+(?:require\s+|need\s+|want\s+|include\s+|integrate\s+)?(?:online\s+)?payments?\b/i;
+
+const PAGE_COUNT_IN_TEXT_PATTERN =
+  /\b(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[-\s]+(?:core\s+|main\s+|primary\s+|marketing\s+|static\s+|custom\s+|distinct\s+)?(?:web\s*)?(?:pages?|screens?)\b/i;
+
+const SPELLED_COUNTS: Record<string, number> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+};
+
+const NAMED_PAGE_PATTERNS: readonly RegExp[] = [
+  /\bhome(?:\s+page)?\b/i,
+  /\blanding\s+page\b/i,
+  /\babout(?:\s+us)?(?:\s+page)?\b/i,
+  /\bservices?(?:\s+page)?\b/i,
+  /\bproducts?(?:\s+page)?\b/i,
+  /\bcatalog(?:ue)?(?:\s+page)?\b/i,
+  /\bshowcase(?:\s+page)?\b/i,
+  /\bpricing(?:\s+page)?\b/i,
+  /\bportfolio(?:\s+page)?\b/i,
+  /\bgallery(?:\s+page)?\b/i,
+  /\bcase\s+studies\b/i,
+  /\bblog(?:\s+page)?\b/i,
+  /\bfaq(?:\s+page)?\b/i,
+  /\btestimonials?(?:\s+page)?\b/i,
+  /\bcontact(?:\s+us)?(?:\s+page)?\b/i,
+  /\bteam(?:\s+page)?\b/i,
+  /\bcareers?(?:\s+page)?\b/i,
+  /\bdashboard\b/i,
+  /\bprivacy\b/i,
+  /\bterms\b/i,
+];
+
+/**
+ * Checks whether the client actually enumerated concrete individual page names
+ * rather than supplying only an abstract page count such as "five pages".
+ */
+export function hasNamedPageInventory(rawText: string): boolean {
+  const countMatch = PAGE_COUNT_IN_TEXT_PATTERN.exec(rawText);
+  const rawCountToken = countMatch?.[1]?.toLowerCase();
+  const parsedCount = rawCountToken
+    ? SPELLED_COUNTS[rawCountToken] ?? Number(rawCountToken)
+    : undefined;
+
+  const matchedPages = NAMED_PAGE_PATTERNS.filter((re) => re.test(rawText)).length;
+  const requiredMin =
+    parsedCount && Number.isFinite(parsedCount) && parsedCount > 2
+      ? Math.min(parsedCount, 4)
+      : 2;
+
+  return matchedPages >= requiredMin;
+}
 
 function isOnlinePaymentsExplicitlyExcluded(
   rawText: string,
@@ -327,6 +382,37 @@ function isOnlinePaymentsExplicitlyExcluded(
     const text = `${req.title} ${req.description}`.toLowerCase();
     return req.title.startsWith("Explicit exclusion:") && text.includes("payment");
   });
+}
+
+function extractExcludedTopicKeywords(
+  requirements: readonly Requirement[]
+): string[] {
+  const stop = new Set([
+    "explicit",
+    "exclusion",
+    "release",
+    "first",
+    "initial",
+    "phase",
+    "online",
+    "feature",
+    "required",
+    "needed",
+    "client",
+    "excluded",
+  ]);
+  const tokens: string[] = [];
+  for (const req of requirements) {
+    if (!req.title.startsWith("Explicit exclusion:")) continue;
+    const words = req.title
+      .replace(/^Explicit exclusion:\s*/i, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length >= 4 && !stop.has(w));
+    tokens.push(...words);
+  }
+  return Array.from(new Set(tokens));
 }
 
 /**
@@ -363,17 +449,32 @@ export function detectContextMissingDecisions(
     rawText,
     existingRequirements
   );
+  const excludedKeywords = extractExcludedTopicKeywords(existingRequirements);
 
-  // Filter out spurious payment-gateway setup missing gaps if client explicitly excluded online payments.
+  // Filter out spurious payment/excluded-feature missing gaps when client explicitly excluded them.
   const combined: RawAiMissingDecision[] = aiMissing.filter((item) => {
-    if (!paymentsExcluded) return true;
     const itemText = `${item.title} ${item.description}`.toLowerCase();
-    const mentionsPaymentGateway =
-      itemText.includes("payment gateway") ||
-      itemText.includes("online payment") ||
-      itemText.includes("payment integration") ||
-      itemText.includes("payment processing");
-    return !mentionsPaymentGateway;
+    if (
+      paymentsExcluded &&
+      /\b(?:payment\s+gateway|online\s+payment|payment\s+integration|payment\s+processing|payment\s+methods?|card\s+payment|upi\s+payment|stripe|razorpay|paypal|checkout\s+payment)\b/i.test(
+        itemText
+      )
+    ) {
+      return false;
+    }
+    if (
+      excludedKeywords.length > 0 &&
+      excludedKeywords.some(
+        (kw) =>
+          itemText.includes(kw) &&
+          /\b(?:setup|integration|workflow|provider|configure|implement|require)\b/i.test(
+            itemText
+          )
+      )
+    ) {
+      return false;
+    }
+    return true;
   });
 function formatMissingDecisionAsQuestion(
   item: RawAiMissingDecision
@@ -414,8 +515,44 @@ function formatMissingDecisionAsQuestion(
     ...CORE_WEB_MISSING_TEMPLATES,
   ];
 
+  const hasCountInTextOrReqs =
+    PAGE_COUNT_IN_TEXT_PATTERN.test(rawText) ||
+    existingRequirements.some(
+      (req) => req.category === "pages_screens" && req.status !== "missing"
+    );
+  const namedInventoryReady = hasNamedPageInventory(rawText);
+
+  if (
+    context.hasUiSurface &&
+    hasCountInTextOrReqs &&
+    !namedInventoryReady &&
+    !combined.some((item) => item.category === "pages_screens") &&
+    !existingRequirements.some(
+      (req) => req.category === "pages_screens" && req.status === "missing"
+    )
+  ) {
+    combined.push({
+      category: "pages_screens",
+      title: "Specific names and purpose of each page",
+      description:
+        "Page count is stated, but individual page names and section details are not specified.",
+      rationale:
+        "Confirm exact page names and content sections before UX wireframing (never invent page names).",
+    });
+  }
+
   for (const template of templates) {
     if (!context.hasUiSurface && (template.category === "pages_screens" || template.category === "design")) {
+      continue;
+    }
+    if (template.topicKey === "pages_screens" && namedInventoryReady) {
+      continue;
+    }
+    if (
+      template.topicKey === "pages_screens" &&
+      hasCountInTextOrReqs &&
+      combined.some((item) => item.category === "pages_screens")
+    ) {
       continue;
     }
 

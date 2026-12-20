@@ -3,7 +3,10 @@ import {
   resolveEvidenceQuotes,
   type WhitespaceIndex,
 } from "@/lib/evidence/quotations";
-import { verifyCandidateSemantics } from "@/lib/evidence/semantics";
+import {
+  sanitizeVerifiedPageCountDescription,
+  verifyCandidateSemantics,
+} from "@/lib/evidence/semantics";
 import type {
   AmbiguityFlag,
   ConfirmedRequirement,
@@ -88,11 +91,20 @@ export function verifyCandidateRequirement(
     !semantic.isExplicitExclusion &&
     !semantic.isConditional
   ) {
+    const verifiedDescription =
+      candidate.category === "pages_screens"
+        ? sanitizeVerifiedPageCountDescription(
+            rawText,
+            candidate.description,
+            firstQuote.quote
+          )
+        : candidate.description;
+
     const confirmedItem: ConfirmedRequirement = {
       id,
       category: candidate.category,
       title: candidate.title,
-      description: candidate.description,
+      description: verifiedDescription,
       status: "confirmed",
       sourceType: "client_stated",
       humanReviewStatus: "pending_review",
@@ -122,13 +134,18 @@ export function verifyCandidateRequirement(
         : `Conditional: ${candidate.title}`
       : candidate.title;
 
+  const itemSourceType =
+    semantic.isExplicitExclusion && semantic.verificationStatus === "verified"
+      ? ("client_stated" as const)
+      : ("ai_suggested" as const);
+
   const unclearItem: UnclearRequirement = {
     id,
     category: candidate.category,
     title: formattedTitle,
     description: candidate.description,
     status: "unclear",
-    sourceType: "ai_suggested",
+    sourceType: itemSourceType,
     humanReviewStatus: "pending_review",
     evidence: evidenceTuple,
     verification: {
