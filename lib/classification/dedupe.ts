@@ -75,6 +75,8 @@ function isSameRequirementConcept(a: Requirement, b: Requirement): boolean {
   const isConditionalB = b.title.startsWith("Conditional:");
   if (isConditionalA !== isConditionalB) return false;
 
+  const normTitleA = a.title.trim().toLowerCase();
+  const normTitleB = b.title.trim().toLowerCase();
   const tokensA = extractTokens(`${a.title} ${a.description}`);
   const tokensB = extractTokens(`${b.title} ${b.description}`);
   const sim = jaccardSimilarity(tokensA, tokensB);
@@ -90,19 +92,24 @@ function isSameRequirementConcept(a: Requirement, b: Requirement): boolean {
     ) {
       return true;
     }
-    return sim >= 0.4;
+    return sim >= 0.45;
   }
 
   if (a.status !== "missing" && b.status !== "missing") {
-    if (a.category === b.category && quotesOverlap(a.evidence, b.evidence)) {
+    if (a.category === b.category && normTitleA === normTitleB) {
       return true;
     }
-    if (a.category === b.category && sim >= 0.65) {
+    if (a.category === b.category && quotesOverlap(a.evidence, b.evidence)) {
+      // Never merge two distinct functional capabilities solely because they quote
+      // the same surrounding sentence; require meaningful concept token overlap.
+      return sim >= 0.55;
+    }
+    if (a.category === b.category && sim >= 0.72) {
       return true;
     }
   }
 
-  return sim >= 0.8;
+  return a.category === b.category && sim >= 0.8;
 }
 
 function mergeTwoRequirements(primary: Requirement, duplicate: Requirement): Requirement {

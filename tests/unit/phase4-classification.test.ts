@@ -354,4 +354,222 @@ describe("Phase 4 context-aware classification, ambiguity, conflicts & deduplica
     expect(questions.filter((q) => /budget/i.test(q.question))).toHaveLength(1);
     expect(questions[0]?.relatedRequirementIds).toContain("req-missing-budget");
   });
+
+  it("detects 'modern and user-friendly' and 'fast and secure' independently even when AI cites compound quotes", () => {
+    const raw =
+      "We need a modern and user-friendly website that is fast and secure.";
+
+    const { flags } = detectAmbiguousExpressions(raw, [
+      {
+        term: "modern",
+        quote: "modern and user-friendly website",
+        explanation: "Design expectations need visual examples.",
+        suggestedQuestion: "Which sample sites match your taste?",
+      },
+      {
+        term: "fast",
+        quote: "that is fast and secure",
+        explanation: "Performance target is unquantified.",
+        suggestedQuestion: "What target load time applies?",
+      },
+      {
+        term: "modern and user-friendly",
+        quote: "modern and user-friendly",
+        explanation: "Combined vague terms.",
+        suggestedQuestion: "Clarify design and usability.",
+      },
+    ]);
+
+    const terms = flags.map((f) => f.term.toLowerCase());
+    expect(terms).toEqual(["modern", "user-friendly", "fast", "secure"]);
+    expect(new Set(flags.map((f) => f.id)).size).toBe(4);
+    for (const flag of flags) {
+      expect(flag.explanation.length).toBeGreaterThan(10);
+      expect(flag.suggestedQuestion.length).toBeGreaterThan(10);
+      expect(raw.slice(flag.evidence.startOffset, flag.evidence.endOffset)).toBe(
+        flag.evidence.quote
+      );
+    }
+  });
+
+  it("detects hyphenated, multiple single-sentence, and repeated ambiguous expressions independently", () => {
+    const raw =
+      "Build a modern, user-friendly, easy-to-use, high-quality, blazing-fast, budget-friendly, high-performance portal, plus a modern admin panel that is fast and secure ASAP.";
+    const { flags } = detectAmbiguousExpressions(raw, []);
+    const terms = flags.map((f) => f.term.toLowerCase());
+
+    expect(terms).toContain("user-friendly");
+    expect(terms).toContain("easy-to-use");
+    expect(terms).toContain("high-quality");
+    expect(terms).toContain("blazing-fast");
+    expect(terms).toContain("budget-friendly");
+    expect(terms).toContain("high-performance");
+    expect(terms).toContain("secure");
+    expect(terms).toContain("asap");
+    expect(terms.filter((t) => t === "modern")).toHaveLength(2);
+    expect(terms.filter((t) => t === "fast")).toHaveLength(1);
+
+    const modernFlags = flags.filter((f) => f.term.toLowerCase() === "modern");
+    expect(modernFlags[0]?.evidence.occurrenceIndex).toBe(0);
+    expect(modernFlags[1]?.evidence.occurrenceIndex).toBe(1);
+    expect(modernFlags[1]!.evidence.startOffset).toBeGreaterThan(
+      modernFlags[0]!.evidence.endOffset
+    );
+  });
+
+  it("keeps broader requirement highlights from suppressing ambiguities and leaves distinct functional requirements intact", () => {
+    const checkedAt = "2026-12-20T12:00:00.000Z";
+    const rawText =
+      "We need user registration and an admin analytics dashboard in a modern and user-friendly website that is fast and secure. If the budget permits, add SSO.";
+
+    const extraction: RawGeminiExtraction = {
+      projectCategory: "Web application",
+      summaryNotice: "Web portal with registration and admin analytics.",
+      candidateRequirements: [
+        {
+          category: "functional",
+          title: "User registration",
+          description: "Users can create accounts.",
+          proposedStatus: "confirmed",
+          supportingQuotes: [
+            "We need user registration and an admin analytics dashboard",
+          ],
+        },
+        {
+          category: "functional",
+          title: "Admin analytics dashboard",
+          description: "Admins view usage reports in a dashboard.",
+          proposedStatus: "confirmed",
+          supportingQuotes: [
+            "We need user registration and an admin analytics dashboard",
+          ],
+        },
+        {
+          category: "non_functional",
+          title: "Quality and UX expectations",
+          description: "Should feel modern, user-friendly, fast, and secure.",
+          proposedStatus: "unclear",
+          supportingQuotes: [
+            "modern and user-friendly website that is fast and secure",
+          ],
+        },
+      ],
+      conditionalRequirements: [
+        {
+          title: "Single sign-on (SSO)",
+          description: "Optional SSO integration.",
+          conditionSummary: "If the budget permits",
+          supportingQuotes: ["If the budget permits, add SSO."],
+        },
+      ],
+      explicitExclusions: [],
+      ambiguousWording: [
+        {
+          term: "modern",
+          quote: "modern and user-friendly website that is fast and secure",
+          explanation: "Subjective styling.",
+          suggestedQuestion: "Which visual examples match?",
+        },
+      ],
+      missingDecisions: [],
+      potentialContradictions: [],
+      clarificationQuestions: [],
+    };
+
+    const result = mapGeminiExtractionToAnalysisResult(
+      rawText,
+      extraction,
+      "gemini-3.5-flash-lite"
+    );
+
+    const functionalTitles = result.requirements
+      .filter((r) => r.category === "functional")
+      .map((r) => r.title);
+    expect(functionalTitles).toContain("User registration");
+    expect(functionalTitles).toContain("Admin analytics dashboard");
+    expect(
+      result.ambiguities.map((a) => a.term.toLowerCase())
+    ).toEqual(["modern", "user-friendly", "fast", "secure"]);
+    expect(result.brief.scopeOfWork.confirmedScope).toHaveLength(0);
+    expect(result.deliverables).toHaveLength(0);
+    expect(
+      result.requirements.some((r) => r.title === "Conditional: Single sign-on (SSO)")
+    ).toBe(true);
+    expect(checkedAt.length).toBeGreaterThan(0);
+  });
+
+  it("ensures explicitly excluded payments suppress spurious missing payment gateway items and prototype milestones avoid false conflicts", () => {
+    const rawText =
+      "Build an e-commerce product catalog, and we do not require online payments. Deliver the prototype in three days, with final delivery in 4 weeks.";
+
+    const extraction: RawGeminiExtraction = {
+      projectCategory: "E-commerce website",
+      summaryNotice: "Catalog site excluding online payments with prototype + final milestones.",
+      candidateRequirements: [
+        {
+          category: "functional",
+          title: "Product catalog",
+          description: "Display product catalog.",
+          proposedStatus: "confirmed",
+          supportingQuotes: ["product catalog"],
+        },
+      ],
+      conditionalRequirements: [],
+      explicitExclusions: [
+        {
+          title: "Online payments",
+          description: "Client excluded online payments.",
+          supportingQuotes: ["we do not require online payments"],
+        },
+      ],
+      ambiguousWording: [],
+      missingDecisions: [
+        {
+          category: "technical",
+          title: "Payment Gateway Setup",
+          description: "Select payment gateway provider.",
+          rationale: "For online payments.",
+        },
+      ],
+      potentialContradictions: [
+        {
+          summary: "Timeline difference",
+          explanation: "Mentions three days and four weeks.",
+          supportingQuotes: [
+            "prototype in three days",
+            "final delivery in 4 weeks",
+          ],
+        },
+      ],
+      clarificationQuestions: [
+        {
+          priority: "high",
+          impactArea: "scope",
+          category: "technical",
+          question: "Which payment gateway should we integrate?",
+          rationale: "For checkout.",
+        },
+      ],
+    };
+
+    const result = mapGeminiExtractionToAnalysisResult(
+      rawText,
+      extraction,
+      "gemini-3.5-flash-lite"
+    );
+
+    expect(
+      result.requirements.some(
+        (r) =>
+          r.status === "missing" && /payment\s+gateway/i.test(r.title)
+      )
+    ).toBe(false);
+    expect(
+      result.questions.some((q) => /which\s+payment\s+gateway/i.test(q.question))
+    ).toBe(false);
+    expect(result.contradictions).toHaveLength(0);
+    expect(
+      result.warnings.some((w) => w.includes("Staggered milestone statements"))
+    ).toBe(true);
+  });
 });

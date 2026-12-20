@@ -312,6 +312,23 @@ function hasExistingTopicOrCategory(
   return false;
 }
 
+const PAYMENT_EXCLUSION_TEXT_PATTERN =
+  /\b(?:do\s+not|don['’]?t|no\s+need\s+for|no\s+online|without|exclud(?:e|ing)|not)\s+(?:require\s+|need\s+|want\s+|include\s+|integrate\s+)?(?:online\s+)?payments?\b/i;
+
+function isOnlinePaymentsExplicitlyExcluded(
+  rawText: string,
+  requirements: readonly Requirement[]
+): boolean {
+  if (PAYMENT_EXCLUSION_TEXT_PATTERN.test(rawText)) {
+    return true;
+  }
+
+  return requirements.some((req) => {
+    const text = `${req.title} ${req.description}`.toLowerCase();
+    return req.title.startsWith("Explicit exclusion:") && text.includes("payment");
+  });
+}
+
 /**
  * Augments AI-extracted missing decisions with context-specific unanswered decisions
  * for the detected project category without inventing requirements or duplicating
@@ -342,7 +359,22 @@ export function detectContextMissingDecisions(
     ];
   }
 
-  const combined: RawAiMissingDecision[] = [...aiMissing];
+  const paymentsExcluded = isOnlinePaymentsExplicitlyExcluded(
+    rawText,
+    existingRequirements
+  );
+
+  // Filter out spurious payment-gateway setup missing gaps if client explicitly excluded online payments.
+  const combined: RawAiMissingDecision[] = aiMissing.filter((item) => {
+    if (!paymentsExcluded) return true;
+    const itemText = `${item.title} ${item.description}`.toLowerCase();
+    const mentionsPaymentGateway =
+      itemText.includes("payment gateway") ||
+      itemText.includes("online payment") ||
+      itemText.includes("payment integration") ||
+      itemText.includes("payment processing");
+    return !mentionsPaymentGateway;
+  });
   const templates: MissingDecisionTemplate[] = [
     ...(CONTEXT_SPECIFIC_TEMPLATES[context.projectType] ?? []),
     ...CORE_WEB_MISSING_TEMPLATES,

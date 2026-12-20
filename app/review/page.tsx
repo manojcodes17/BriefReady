@@ -287,6 +287,7 @@ export default function ReviewPage() {
           />
           <AmbiguityWarnings
             ambiguities={analysisResult.ambiguities}
+            activeEvidence={selectedEvidence}
             onSelectEvidence={(ambId, evidence) => {
               selectEvidenceQuote(ambId, evidence);
               setMobileTab("original");

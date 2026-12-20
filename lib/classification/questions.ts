@@ -244,6 +244,12 @@ export function buildPrioritizedClarificationQuestions(
     });
   }
 
+  const paymentsExcluded = requirements.some(
+    (req) =>
+      req.title.startsWith("Explicit exclusion:") &&
+      `${req.title} ${req.description}`.toLowerCase().includes("payment")
+  );
+
   const unique: RawAiClarificationQuestionCandidate[] = [];
   const sortedPool = [...pool].sort(
     (a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
@@ -252,6 +258,12 @@ export function buildPrioritizedClarificationQuestions(
   for (const candidate of sortedPool) {
     const cleaned = candidate.question.trim();
     if (!cleaned) continue;
+    if (
+      paymentsExcluded &&
+      /which\s+payment\s+gateway|integrate.*payment/i.test(cleaned)
+    ) {
+      continue;
+    }
     if (!isDuplicateQuestion(unique, cleaned)) {
       unique.push({ ...candidate, question: cleaned });
     }

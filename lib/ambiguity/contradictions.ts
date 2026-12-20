@@ -6,10 +6,10 @@ import type {
 } from "@/types/brief";
 
 const MILESTONE_STAGE_PATTERN =
-  /\b(phase\s*1|phase\s*2|mvp|prototype|wireframe|mockups?|alpha|beta|first\s+milestone|second\s+milestone|stage\s*\d+|post-?launch|later\s+phase)\b/i;
+  /\b(phase\s*1|mvp|prototype|wireframe|mockups?|alpha|beta|initial\s+draft|initial\s+prototype|first\s+milestone|stage\s*1)\b/i;
 
 const FINAL_STAGE_PATTERN =
-  /\b(final\s+delivery|final\s+launch|full\s+launch|phase\s*2|second\s+milestone|production\s+launch|next\s+month|next\s+quarter)\b/i;
+  /\b(final\s+(?:delivery|launch|site|version|release|product|build|handover)|full\s+launch|production\s+(?:launch|release)|phase\s*[2-9]|second\s+(?:milestone|stage|phase)|stage\s*[2-9]|post-?launch|later\s+phase|next\s+(?:month|quarter)|in\s+\d+\s+(?:weeks?|months?))\b/i;
 
 export type QuoteResolverFn = (
   rawText: string,
@@ -22,17 +22,18 @@ function looksLikeDistinctProjectMilestones(
 ): boolean {
   if (quotes.length < 2) return false;
 
-  const hasExplicitEarlyMilestone = quotes.some((q) =>
+  const earlyQuotes = quotes.filter((q) =>
     MILESTONE_STAGE_PATTERN.test(q.quote)
   );
-  const hasExplicitLaterMilestone = quotes.some((q) =>
-    FINAL_STAGE_PATTERN.test(q.quote)
+  const laterQuotes = quotes.filter(
+    (q) =>
+      FINAL_STAGE_PATTERN.test(q.quote) &&
+      !MILESTONE_STAGE_PATTERN.test(q.quote)
   );
 
-  // Only treat quotes as staggered milestones when at least one explicitly names a
-  // preliminary milestone/phase (e.g., "Phase 1 MVP" vs "Phase 2 rollout") rather than
-  // calling the overall website finished by two contradictory deadlines.
-  return hasExplicitEarlyMilestone && hasExplicitLaterMilestone;
+  // Treat quotes as staggered milestones when one explicitly labels an early stage
+  // (e.g., prototype, wireframe, Phase 1 MVP) and another describes the subsequent/final launch.
+  return earlyQuotes.length > 0 && laterQuotes.length > 0;
 }
 
 /**

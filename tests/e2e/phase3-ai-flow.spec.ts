@@ -330,4 +330,139 @@ test.describe("Phase 3 live intake workflow (mocked /api/analyze integration)", 
     await expect(page).toHaveURL(/\/review$/);
     expect(attempt).toBe(2);
   });
+
+  test("renders separate clickable ambiguity warning cards and preserves ambiguity underlines beneath overlapping broader quotes", async ({
+    page,
+  }) => {
+    const requestText =
+      "We need a modern and user-friendly website that is fast and secure.";
+    const checkedAt = "2026-12-20T14:55:00.000Z";
+    const fullQuote = "modern and user-friendly website that is fast and secure";
+    const fullStart = requestText.indexOf(fullQuote);
+
+    const makeQuote = (term: string) => {
+      const start = requestText.indexOf(term);
+      return {
+        quote: term,
+        startOffset: start,
+        endOffset: start + term.length,
+        matchType: "exact",
+        occurrenceIndex: 0,
+      };
+    };
+
+    const resultPayload = {
+      ...createMockedGeminiApiResult(
+        "We need a five-page website with a contact form. We need a modern and user-friendly website that is fast and secure."
+      ),
+      request: {
+        rawText: requestText,
+        submittedAt: checkedAt,
+        characterCount: requestText.length,
+      },
+      requirements: [
+        {
+          id: "req-broad-ux",
+          category: "non_functional",
+          title: "Website quality and UX targets",
+          description: "Client expects modern, user-friendly, fast, and secure behavior.",
+          status: "unclear",
+          sourceType: "ai_suggested",
+          humanReviewStatus: "pending_review",
+          evidence: [
+            {
+              quote: fullQuote,
+              startOffset: fullStart,
+              endOffset: fullStart + fullQuote.length,
+              matchType: "exact",
+              occurrenceIndex: 0,
+            },
+          ],
+          verification: {
+            status: "unapplicable",
+            checkedAt,
+            reason: "Awaiting deterministic verification.",
+          },
+          clarificationReason: "Requires measurable targets.",
+        },
+      ],
+      ambiguities: [
+        {
+          id: "amb-1",
+          term: "modern",
+          evidence: makeQuote("modern"),
+          explanation: "Subjective styling reference.",
+          suggestedQuestion: "Share visual design examples.",
+        },
+        {
+          id: "amb-2",
+          term: "user-friendly",
+          evidence: makeQuote("user-friendly"),
+          explanation: "Requires usability and accessibility criteria.",
+          suggestedQuestion: "Which WCAG or workflow targets apply?",
+        },
+        {
+          id: "amb-3",
+          term: "fast",
+          evidence: makeQuote("fast"),
+          explanation: "Needs page load budget.",
+          suggestedQuestion: "What load speed threshold applies?",
+        },
+        {
+          id: "amb-4",
+          term: "secure",
+          evidence: makeQuote("secure"),
+          explanation: "Needs authentication and protection scope.",
+          suggestedQuestion: "Which security controls are required?",
+        },
+      ],
+    };
+
+    await page.route("**/api/analyze", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ result: resultPayload }),
+      });
+    });
+
+    await page.goto("/");
+    await page.getByLabel("Client project request").fill(requestText);
+    await page.getByRole("button", { name: "Analyze Brief" }).click();
+
+    await expect(page).toHaveURL(/\/review$/);
+    const ambSection = page.getByRole("region", {
+      name: "Ambiguous wording detected",
+    });
+    await expect(
+      ambSection.getByText("Ambiguous expressions detected (4)")
+    ).toBeVisible();
+
+    for (const term of ["modern", "user-friendly", "fast", "secure"]) {
+      await expect(
+        ambSection.getByRole("button", { name: new RegExp(term, "i") })
+      ).toBeVisible();
+    }
+
+    const originalTabButton = page.getByRole("button", {
+      name: "Original Request",
+    });
+    if (await originalTabButton.isVisible()) {
+      await originalTabButton.click();
+    }
+
+    // Broad active highlight preserves individual dashed ambiguity markers beneath it
+    await expect(
+      page.locator('[data-evidence-active="true"][data-ambiguity-term="user-friendly"]')
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-evidence-active="true"][data-ambiguity-term="secure"]')
+    ).toBeVisible();
+
+    // Clicking individual ambiguity card highlights only that exact term
+    await ambSection.getByRole("button", { name: /user-friendly/i }).click();
+    await expect(
+      page.locator('[data-evidence-active="true"]')
+    ).toHaveText("user-friendly");
+  });
 });

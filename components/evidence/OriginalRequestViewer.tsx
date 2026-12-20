@@ -86,7 +86,8 @@ function buildHighlightedSegments(
     return [{ start: 0, end: rawText.length, text: rawText, kind: "plain" }];
   }
 
-  // Sweep-line partition across exact character boundaries so rawText is preserved 1:1.
+  // Sweep-line partition across exact character boundaries so rawText is preserved 1:1
+  // and ambiguous terms retain their dashed marker even beneath broader active quotes.
   const boundaries = new Set<number>([0, rawText.length]);
   for (const span of candidates) {
     boundaries.add(span.start);
@@ -102,8 +103,13 @@ function buildHighlightedSegments(
     if (start === undefined || end === undefined || end <= start) continue;
 
     let best: SpanCandidate | null = null;
+    let overlappingAmbiguityTerm: string | undefined;
+
     for (const candidate of candidates) {
       if (candidate.start <= start && candidate.end >= end) {
+        if (candidate.kind === "ambiguity") {
+          overlappingAmbiguityTerm = candidate.ambiguityTerm;
+        }
         if (!best || candidate.priority > best.priority) {
           best = candidate;
         }
@@ -115,7 +121,9 @@ function buildHighlightedSegments(
       end,
       text: rawText.slice(start, end),
       kind: best ? best.kind : "plain",
-      ...(best?.ambiguityTerm ? { ambiguityTerm: best.ambiguityTerm } : {}),
+      ...(overlappingAmbiguityTerm
+        ? { ambiguityTerm: overlappingAmbiguityTerm }
+        : {}),
     });
   }
 
@@ -246,9 +254,17 @@ export function OriginalRequestViewer({
                   key={`${segment.start}-${segment.end}`}
                   ref={segment.start === firstActiveStart ? activeMarkRef : undefined}
                   data-evidence-active="true"
+                  data-ambiguity-term={segment.ambiguityTerm}
+                  title={
+                    segment.ambiguityTerm
+                      ? `Ambiguous term: "${segment.ambiguityTerm}"`
+                      : undefined
+                  }
                   className={cn(
                     "rounded px-1 py-0.5 font-medium transition-[background-color,box-shadow] duration-150",
-                    activeMarkStyle
+                    activeMarkStyle,
+                    segment.ambiguityTerm &&
+                      "underline decoration-status-unclear decoration-dashed underline-offset-4"
                   )}
                 >
                   {segment.text}
@@ -260,7 +276,17 @@ export function OriginalRequestViewer({
               return (
                 <mark
                   key={`${segment.start}-${segment.end}`}
-                  className="rounded bg-primary/15 px-0.5 text-foreground ring-1 ring-primary/40"
+                  data-ambiguity-term={segment.ambiguityTerm}
+                  title={
+                    segment.ambiguityTerm
+                      ? `Ambiguous term: "${segment.ambiguityTerm}"`
+                      : undefined
+                  }
+                  className={cn(
+                    "rounded bg-primary/15 px-0.5 text-foreground ring-1 ring-primary/40",
+                    segment.ambiguityTerm &&
+                      "underline decoration-status-unclear decoration-dashed underline-offset-4"
+                  )}
                 >
                   {segment.text}
                 </mark>
@@ -271,6 +297,7 @@ export function OriginalRequestViewer({
               return (
                 <mark
                   key={`${segment.start}-${segment.end}`}
+                  data-ambiguity-term={segment.ambiguityTerm}
                   title={`Ambiguous term: "${segment.ambiguityTerm}"`}
                   className="rounded bg-status-unclear-bg/80 px-0.5 text-status-unclear underline decoration-status-unclear decoration-dashed underline-offset-4"
                 >
