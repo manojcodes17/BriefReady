@@ -204,4 +204,27 @@ describe("useBriefStore", () => {
     expect(useBriefStore.getState().checklistProgress["del-1"]).toBe(true);
     expect(result.deliverables[0]?.completed).toBe(false);
   });
+
+  it("tracks preview fixture mode explicitly and supports removing proposed additions", () => {
+    const result = buildTestAnalysisResult();
+    useBriefStore.getState().loadPreviewFixture(result);
+    expect(useBriefStore.getState().isPreviewFixture).toBe(true);
+
+    useBriefStore.getState().addUserProposedAddition("Analytics setup", "Optional");
+    const addedId =
+      useBriefStore.getState().editedBrief?.scopeOfWork.userProposedAdditions[0]
+        ?.id ?? "";
+    expect(addedId).not.toBe("");
+
+    useBriefStore.getState().removeUserProposedAddition(addedId);
+    expect(
+      useBriefStore.getState().editedBrief?.scopeOfWork.userProposedAdditions
+    ).toHaveLength(0);
+
+    useBriefStore.getState().setCategoryFilter("budget");
+    expect(useBriefStore.getState().categoryFilter).toBe("budget");
+
+    useBriefStore.getState().startAnalysis();
+    expect(useBriefStore.getState().isPreviewFixture).toBe(false);
+  });
 });

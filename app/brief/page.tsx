@@ -1,57 +1,122 @@
 "use client";
 
+import Link from "next/link";
+import { ArrowRight, RotateCcw } from "lucide-react";
+import { WorkspacePageFrame } from "@/components/animations/MotionPrimitives";
+import { BriefEditor } from "@/components/editor/BriefEditor";
+import { DeliverablesChecklist } from "@/components/editor/DeliverablesChecklist";
+import { ScopeLockPanel } from "@/components/editor/ScopeLockPanel";
+import { CopyButton } from "@/components/shared/CopyButton";
 import { HumanReviewBanner } from "@/components/shared/HumanReviewBanner";
 import { MissingAnalysisState } from "@/components/shared/MissingAnalysisState";
+import { PreviewFixtureBanner } from "@/components/shared/PreviewFixtureBanner";
+import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  formatAllOutputsText,
+  formatProjectBriefText,
+} from "@/lib/generators/text-export";
 import { useBriefStore } from "@/store/brief-store";
 
 export default function BriefPage() {
   const editedBrief = useBriefStore((state) => state.editedBrief);
   const analysisResult = useBriefStore((state) => state.analysisResult);
+  const checklistProgress = useBriefStore((state) => state.checklistProgress);
+  const hasManualEdits = useBriefStore((state) => state.hasManualEdits);
+  const updateBriefSection = useBriefStore((state) => state.updateBriefSection);
+  const addUserProposedAddition = useBriefStore(
+    (state) => state.addUserProposedAddition
+  );
+  const removeUserProposedAddition = useBriefStore(
+    (state) => state.removeUserProposedAddition
+  );
+  const toggleDeliverable = useBriefStore((state) => state.toggleDeliverable);
+  const resetBriefToGenerated = useBriefStore(
+    (state) => state.resetBriefToGenerated
+  );
+
+  const briefText = editedBrief ? formatProjectBriefText(editedBrief) : "";
+  const allOutputsText =
+    analysisResult && editedBrief
+      ? formatAllOutputsText(analysisResult, editedBrief, checklistProgress)
+      : "";
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10 sm:px-6">
-      <div className="space-y-2">
-        <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          Project brief and deliverables
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Review, edit, and copy the structured draft brief derived from
-          verified client evidence.
-        </p>
+    <WorkspacePageFrame className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            Project brief and deliverables
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Refine the draft project brief, maintain scope boundaries, and track
+            confirmed deliverables.
+          </p>
+        </div>
+
+        {editedBrief && analysisResult && (
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyButton
+              text={briefText}
+              label="Copy Project Brief"
+              copiedLabel="Brief copied"
+              variant="default"
+            />
+            <CopyButton
+              text={allOutputsText}
+              label="Copy All Outputs"
+              copiedLabel="All outputs copied"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!hasManualEdits}
+              onClick={resetBriefToGenerated}
+              className="min-h-10 gap-1.5"
+            >
+              <RotateCcw className="size-4" aria-hidden="true" />
+              Reset draft
+            </Button>
+          </div>
+        )}
       </div>
 
       {!editedBrief || !analysisResult ? (
         <MissingAnalysisState
           pageTitle="No draft project brief available yet"
-          description="Analyze a client request on the Intake page to generate a structured project brief and deliverables checklist. Unverified or missing decisions remain marked for confirmation."
+          description="Analyze a client request on the Intake page to generate a structured project brief and deliverables checklist, or load the development preview fixture to inspect the editor."
         />
       ) : (
         <div className="space-y-6">
+          <PreviewFixtureBanner />
           <HumanReviewBanner />
-          <Card className="border border-border bg-card">
-            <CardHeader>
-              <CardTitle className="font-heading text-lg">
-                Project overview ({editedBrief.projectType})
-              </CardTitle>
-              <CardDescription>
-                Source: {editedBrief.overview.sourceType}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm leading-relaxed text-foreground">
-                {editedBrief.overview.value}
-              </p>
-            </CardContent>
-          </Card>
+
+          <BriefEditor
+            brief={editedBrief}
+            onUpdateSection={updateBriefSection}
+          />
+
+          <ScopeLockPanel
+            scopeOfWork={editedBrief.scopeOfWork}
+            onAddProposedAddition={addUserProposedAddition}
+            onRemoveProposedAddition={removeUserProposedAddition}
+          />
+
+          <DeliverablesChecklist
+            deliverables={analysisResult.deliverables}
+            checklistProgress={checklistProgress}
+            onToggleDeliverable={toggleDeliverable}
+          />
+
+          <div className="flex justify-end">
+            <Button asChild variant="outline" size="lg" className="min-h-11">
+              <Link href="/questions">
+                <span>Proceed to Clarification Questions</span>
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
         </div>
       )}
-    </div>
+    </WorkspacePageFrame>
   );
 }

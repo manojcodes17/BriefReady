@@ -26,10 +26,10 @@ BriefReady separates verified client evidence from ambiguity and unanswered deci
 
 - **Framework:** Next.js `16.5.3` (App Router, Turbopack, Cache Components), React `19.3.1`, TypeScript `^5` (strict mode + `noUncheckedIndexedAccess`)
 - **Styling & UI:** Tailwind CSS `4.3.3`, shadcn/ui (`radix-nova`, Radix UI `1.9.1`), Lucide React `1.94.0`, Framer Motion `15.0.3`
-- **Fonts:** Space Grotesk (headings) & Inter (body / tabular numbers) via `next/font/google`
+- **Fonts:** Self-hosted variable `Space Grotesk` (headings) & `Inter` (body / tabular numbers) via `next/font/local` (`app/fonts/*.woff2`) with system fallbacks
 - **Validation & State:** Zod `4.6.7`, Zustand `5.1.0` (temporary in-memory state only)
 - **AI SDK:** Official Google Gemini SDK (`@google/genai` `3.12.0`, configurable server-side model; live integration scheduled for Phase 3)
-- **Testing:** Vitest `5.1.2`, Testing Library (`@testing-library/react` `16.3.3`), Playwright `1.66.1`, ESLint `^10`
+- **Testing:** Vitest `5.1.2`, Testing Library (`@testing-library/react` `16.3.3`), Playwright `1.66.1`, ESLint `^9.39.5`
 - **Deployment Target:** Vercel (no database, no authentication)
 
 ## Architecture Overview
@@ -94,6 +94,18 @@ npm run test:watch # Run Vitest in watch mode
 npm run test:e2e   # Run Playwright desktop & mobile E2E tests
 ```
 
+### Reliable Playwright Testing on Windows
+
+On Windows, Next.js Turbopack `next dev` child worker processes can hold stdout open during Playwright `webServer` teardown in sandboxed shells. For reliable, fast execution:
+
+```powershell
+npm run build
+$env:PLAYWRIGHT_SERVER_MODE = "start"
+npm run test:e2e
+```
+
+If port `3000` is occupied locally, set `$env:PLAYWRIGHT_PORT = "3002"`. See [docs/TESTING.md](docs/TESTING.md) for full details.
+
 ## Deployment Instructions
 
 Deploy to Vercel with zero database or auth setup:
@@ -111,20 +123,16 @@ Deploy to Vercel with zero database or auth setup:
 - **Untrusted input handling:** Client text is treated strictly as untrusted data and validated against strict Zod schemas with a configurable 8,000-character cap.
 - **Rate-limiting note:** An in-memory rate limiter does not provide reliable distributed protection across serverless Vercel instances; distributed rate limiting / edge protection must be documented and addressed before public deployment (Phase 10).
 
-## Completed Features (Phase 1 — Project Foundation)
+## Completed Features (Phases 1 & 2)
 
-- Next.js 16 App Router, React 19, strict TypeScript (`noUncheckedIndexedAccess`), Tailwind CSS v4, and shadcn/ui initialized.
-- Dark-orange design system (`#0A0A0A`, `#141414`, `#FF6B35`, `#F5F5F5`, `#A1A1AA`, `#27272A`), WCAG AA status tokens, and Space Grotesk + Inter fonts configured (`DESIGN.md` + `globals.css`).
-- Strongly typed interfaces (`types/brief.ts`), Zod v4 schemas (`lib/validation/schemas.ts`), and input validation (`lib/validation/input.ts`).
-- Temporary in-memory Zustand store (`store/brief-store.ts`) keeping manual edits separate from verified client evidence.
-- Basic navigable page shells (`/`, `/review`, `/brief`, `/questions`) with graceful missing-analysis handling.
-- `POST /api/analyze` request validation returning an honest HTTP 501 `NOT_IMPLEMENTED` response.
-- Vitest + Playwright configured with unit tests, 10 mandatory scenario fixtures, and E2E foundation tests.
+- **Phase 1 — Foundation:** Next.js 16 App Router, React 19, strict TypeScript (`noUncheckedIndexedAccess`), Tailwind CSS v4, shadcn/ui (`radix-nova`), ESLint 9.39.5 alignment (zero peer warnings), self-hosted local variable fonts (`Space Grotesk` + `Inter`), strongly typed contracts & Zod v4 schemas, temporary in-memory Zustand store, `POST /api/analyze` Zod validation returning HTTP `501`, and test/docs foundation.
+- **Phase 2 — Premium UI/UX:** Complete responsive landing page with hero animation, subtle grid backdrop, Try Sample Request preset selector, How It Works, and 8-card Feature Showcase; honest indeterminate AI processing status UI; split-screen Evidence Review dashboard with character-offset highlighting, multi-occurrence jumps, contradiction warnings, and 9-category Readiness Indicator; Notion-inspired editable Project Brief with source attribution, Scope-Lock separation, and interactive Deliverables Checklist; prioritized Clarification Questions panel (`High`, `Medium`, `Low`) with client-ready message editor and clipboard feedback; and clearly labelled Development UI Preview Fixtures for inspecting populated states without faking AI analysis.
 
 ## Known Limitations
 
-- **Phase 1 Scope:** Live Gemini extraction, interactive split-screen evidence highlighting, full brief editor controls, deliverables export, and prioritization algorithms are not implemented yet (scheduled for Phases 2–9). `POST /api/analyze` returns HTTP `501` for valid payloads during Phase 1.
-- **Distributed Rate Limiting:** Production serverless rate limiting across Vercel instances is deferred to Phase 10 and documented as an architectural limitation until configured.
+- **Phase 2 Scope:** Live Gemini extraction, deterministic AI evidence matching, ambiguity/contradiction detection algorithms, and automated brief generation remain scheduled for Phases 3–9. `POST /api/analyze` continues returning HTTP `501` (`NOT_IMPLEMENTED`) for valid requests until Phase 3.
+- **Development Preview Fixture:** Populated interface previews use `createDevPreviewFixture()` (`lib/fixtures/dev-preview.ts`), explicitly labelled in the UI as sample data rather than live AI output.
+- **Distributed Rate Limiting:** Production serverless rate limiting across Vercel instances remains deferred to Phase 10 and documented as an architectural limitation until configured.
 
 ## Planned Improvements
 

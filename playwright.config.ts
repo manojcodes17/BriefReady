@@ -1,9 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const port = Number(process.env.PLAYWRIGHT_PORT) || 3000;
+const baseURL = `http://localhost:${port}`;
+
 const serverCommand =
   process.env.PLAYWRIGHT_SERVER_MODE === "start"
-    ? "node node_modules/next/dist/bin/next start --port 3000"
-    : "node node_modules/next/dist/bin/next dev --port 3000";
+    ? `node node_modules/next/dist/bin/next start --port ${port}`
+    : `node node_modules/next/dist/bin/next dev --port ${port}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -13,7 +16,7 @@ export default defineConfig({
   workers: 1,
   reporter: "list",
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL,
     trace: "on-first-retry",
   },
   projects: [
@@ -34,7 +37,7 @@ export default defineConfig({
   ],
   webServer: {
     command: serverCommand,
-    url: "http://localhost:3000",
+    url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

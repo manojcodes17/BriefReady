@@ -1,7 +1,9 @@
 "use client";
 
 import { useId, useState } from "react";
-import { AlertCircle, ArrowRight, Eraser, Info } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, Eraser, Sparkles } from "lucide-react";
+import { AnalysisProgressCard } from "@/components/intake/AnalysisProgressCard";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -12,6 +14,10 @@ import {
 } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  createDevPreviewFixture,
+  SAMPLE_REQUEST_PRESETS,
+} from "@/lib/fixtures/dev-preview";
+import {
   MAX_CLIENT_REQUEST_CHARS,
   PRIVACY_DISCLOSURE,
 } from "@/lib/security/config";
@@ -20,29 +26,31 @@ import { useBriefStore } from "@/store/brief-store";
 import type { AnalysisError } from "@/types/brief";
 
 export function IntakeShell() {
+  const router = useRouter();
   const textareaId = useId();
+  const presetId = useId();
   const hintId = useId();
-  const errorId = useId();
 
   const rawRequest = useBriefStore((state) => state.rawRequest);
   const analysisStatus = useBriefStore((state) => state.analysisStatus);
   const error = useBriefStore((state) => state.error);
   const setRawRequest = useBriefStore((state) => state.setRawRequest);
   const startAnalysis = useBriefStore((state) => state.startAnalysis);
+  const setAnalysisSuccess = useBriefStore((state) => state.setAnalysisSuccess);
   const setAnalysisError = useBriefStore((state) => state.setAnalysisError);
+  const loadPreviewFixture = useBriefStore((state) => state.loadPreviewFixture);
   const clearWorkspace = useBriefStore((state) => state.clearWorkspace);
 
-  const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(
+    SAMPLE_REQUEST_PRESETS[0]?.id ?? "business"
+  );
 
   const characterCount = rawRequest.length;
   const isOverLimit = characterCount > MAX_CLIENT_REQUEST_CHARS;
   const isSubmitting = analysisStatus === "analyzing";
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function runAnalysis() {
     if (isSubmitting) return;
-
-    setStatusNote(null);
 
     const validation = validateAnalyzeRequestPayload({
       requestText: rawRequest,
@@ -79,7 +87,14 @@ export function IntakeShell() {
         return;
       }
 
-      setStatusNote("Analysis completed.");
+      // Guard for Phase 3 when live AnalysisResult returns.
+      const resultPayload = payload as unknown as {
+        result?: Parameters<typeof setAnalysisSuccess>[0];
+      };
+      if (resultPayload.result) {
+        setAnalysisSuccess(resultPayload.result);
+        router.push("/review");
+      }
     } catch {
       setAnalysisError({
         code: "AI_ERROR",
@@ -89,21 +104,78 @@ export function IntakeShell() {
     }
   }
 
-  function handleClear() {
-    clearWorkspace();
-    setStatusNote(null);
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void runAnalysis();
+  }
+
+  function handleTrySample() {
+    const preset =
+      SAMPLE_REQUEST_PRESETS.find((item) => item.id === selectedPresetId) ??
+      SAMPLE_REQUEST_PRESETS[0];
+    if (!preset) return;
+    setRawRequest(preset.requestText);
+  }
+
+  function handlePresetChange(nextId: string) {
+    setSelectedPresetId(nextId);
+    const preset = SAMPLE_REQUEST_PRESETS.find((item) => item.id === nextId);
+    if (preset) {
+      setRawRequest(preset.requestText);
+    }
+  }
+
+  function handleLoadPreviewFixture() {
+    loadPreviewFixture(createDevPreviewFixture());
+    router.push("/review");
   }
 
   return (
-    <Card className="border border-border bg-card">
-      <CardHeader>
-        <CardTitle className="font-heading text-xl text-foreground">
-          Client request intake
-        </CardTitle>
-        <CardDescription className="text-sm text-muted-foreground">
-          Paste an unstructured client email, chat message, or project inquiry
-          to verify request limits and pipeline readiness.
-        </CardDescription>
+    <Card
+      id="intake-form"
+      className="scroll-mt-20 border border-border bg-card shadow-sm"
+    >
+      <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-1">
+          <CardTitle className="font-heading text-xl text-foreground">
+            Paste client project request
+          </CardTitle>
+          <CardDescription className="text-sm text-muted-foreground">
+            Paste raw client emails, chat threads, or call notes to separate
+            confirmed scope from gaps before quoting.
+          </CardDescription>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor={presetId} className="visually-hidden">
+            Sample request preset
+          </label>
+          <select
+            id={presetId}
+            value={selectedPresetId}
+            onChange={(event) => handlePresetChange(event.target.value)}
+            disabled={isSubmitting}
+            className="min-h-10 rounded-md border border-input bg-background px-2.5 py-1.5 text-xs font-medium text-foreground"
+          >
+            {SAMPLE_REQUEST_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                Sample: {preset.label}
+              </option>
+            ))}
+          </select>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="default"
+            onClick={handleTrySample}
+            disabled={isSubmitting}
+            className="min-h-10 px-3"
+          >
+            <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+            Try Sample Request
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent>
@@ -128,73 +200,36 @@ export function IntakeShell() {
               </span>
             </div>
 
-            <p id={hintId} className="text-xs text-muted-foreground">
-              {PRIVACY_DISCLOSURE}
-            </p>
-
             <Textarea
               id={textareaId}
               name="requestText"
               value={rawRequest}
-              onChange={(event) => {
-                setRawRequest(event.target.value);
-                if (error) {
-                  setStatusNote(null);
-                }
-              }}
-              aria-describedby={error ? `${hintId} ${errorId}` : hintId}
-              aria-invalid={error ? true : isOverLimit ? true : undefined}
-              placeholder="Example: We need a five-page website with a contact form. Budget is ₹25,000 and launch is 15 January 2027."
+              onChange={(event) => setRawRequest(event.target.value)}
+              aria-describedby={hintId}
+              aria-invalid={error || isOverLimit ? true : undefined}
+              placeholder="Example: We need a five-page website with a contact form. Our budget is ₹25,000 and delivery is required by 15 January 2027."
               rows={7}
-              className="min-h-40 resize-y border-input bg-background/60 px-3.5 py-3 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/75"
+              className="min-h-44 resize-y border-input bg-background/75 px-3.5 py-3 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/75"
             />
+
+            <p id={hintId} className="text-xs leading-relaxed text-muted-foreground">
+              {PRIVACY_DISCLOSURE}
+            </p>
           </div>
 
-          {error && (
-            <div
-              id={errorId}
-              role={error.code === "NOT_IMPLEMENTED" ? "status" : "alert"}
-              aria-live="polite"
-              className={
-                error.code === "NOT_IMPLEMENTED"
-                  ? "flex items-start gap-2.5 rounded-lg border border-status-unclear-border bg-status-unclear-bg px-3.5 py-3 text-sm text-foreground"
-                  : "flex items-start gap-2.5 rounded-lg border border-status-missing-border bg-status-missing-bg px-3.5 py-3 text-sm text-foreground"
-              }
-            >
-              {error.code === "NOT_IMPLEMENTED" ? (
-                <Info
-                  className="mt-0.5 size-4 shrink-0 text-status-unclear"
-                  aria-hidden="true"
-                />
-              ) : (
-                <AlertCircle
-                  className="mt-0.5 size-4 shrink-0 text-status-missing"
-                  aria-hidden="true"
-                />
-              )}
-              <div className="space-y-1">
-                <p className="font-medium">
-                  {error.code === "NOT_IMPLEMENTED"
-                    ? "Phase 1 Foundation Active (HTTP 501)"
-                    : "Validation error"}
-                </p>
-                <p className="text-muted-foreground">{error.message}</p>
-              </div>
-            </div>
-          )}
-
-          {statusNote && (
-            <p role="status" aria-live="polite" className="text-sm text-status-confirmed">
-              {statusNote}
-            </p>
-          )}
+          <AnalysisProgressCard
+            isAnalyzing={isSubmitting}
+            error={error}
+            onRetry={() => void runAnalysis()}
+            onLoadPreviewFixture={handleLoadPreviewFixture}
+          />
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <Button
               type="button"
               variant="outline"
               size="lg"
-              onClick={handleClear}
+              onClick={clearWorkspace}
               disabled={isSubmitting || rawRequest.length === 0}
               className="min-h-11 px-4"
             >
@@ -206,9 +241,9 @@ export function IntakeShell() {
               type="submit"
               size="lg"
               disabled={isSubmitting}
-              className="min-h-11 px-5 font-medium"
+              className="min-h-11 px-6 font-medium transition-[background-color,transform] duration-150 hover:bg-primary/90 active:scale-[0.99]"
             >
-              <span>{isSubmitting ? "Validating..." : "Analyze Brief"}</span>
+              <span>{isSubmitting ? "Analyzing..." : "Analyze Brief"}</span>
               <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
           </div>

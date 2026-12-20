@@ -30,8 +30,10 @@ export interface BriefStoreState {
   selectedRequirementId: string | null;
   selectedEvidence: EvidenceQuote | null;
   statusFilter: RequirementStatus | "all";
+  categoryFilter: string;
   checklistProgress: Record<string, boolean>;
   hasManualEdits: boolean;
+  isPreviewFixture: boolean;
   error: AnalysisError | null;
 }
 
@@ -39,11 +41,18 @@ export interface BriefStoreActions {
   setRawRequest: (text: string) => void;
   startAnalysis: () => void;
   setAnalysisSuccess: (result: AnalysisResult) => void;
+  loadPreviewFixture: (result: AnalysisResult) => void;
   setAnalysisError: (error: AnalysisError) => void;
   selectRequirement: (requirementId: string | null) => void;
+  selectEvidenceQuote: (
+    requirementId: string,
+    evidence: EvidenceQuote | null
+  ) => void;
   setStatusFilter: (filter: RequirementStatus | "all") => void;
+  setCategoryFilter: (category: string) => void;
   updateBriefSection: (section: EditableBriefSectionKey, value: string) => void;
   addUserProposedAddition: (text: string, note?: string) => void;
+  removeUserProposedAddition: (id: string) => void;
   toggleDeliverable: (deliverableId: string) => void;
   resetBriefToGenerated: () => void;
   clearWorkspace: () => void;
@@ -59,8 +68,10 @@ const initialState: BriefStoreState = {
   selectedRequirementId: null,
   selectedEvidence: null,
   statusFilter: "all",
+  categoryFilter: "all",
   checklistProgress: {},
   hasManualEdits: false,
+  isPreviewFixture: false,
   error: null,
 };
 
@@ -77,13 +88,18 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
   ...initialState,
 
   setRawRequest: (text) => {
-    set({ rawRequest: text });
+    set((state) => ({
+      rawRequest: text,
+      error: state.error?.code === "EMPTY_INPUT" || state.error?.code === "INVALID_INPUT" || state.error?.code === "INPUT_TOO_LONG" ? null : state.error,
+      analysisStatus: state.analysisStatus === "error" && (state.error?.code === "EMPTY_INPUT" || state.error?.code === "INVALID_INPUT" || state.error?.code === "INPUT_TOO_LONG") ? "idle" : state.analysisStatus,
+    }));
   },
 
   startAnalysis: () => {
     set({
       analysisStatus: "analyzing",
       error: null,
+      isPreviewFixture: false,
       selectedRequirementId: null,
       selectedEvidence: null,
     });
@@ -106,8 +122,35 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
           ? result.requirements[0].evidence[0]
           : null,
       statusFilter: "all",
+      categoryFilter: "all",
       checklistProgress,
       hasManualEdits: false,
+      isPreviewFixture: false,
+      error: null,
+    });
+  },
+
+  loadPreviewFixture: (result) => {
+    const checklistProgress: Record<string, boolean> = {};
+    for (const deliverable of result.deliverables) {
+      checklistProgress[deliverable.id] = deliverable.completed;
+    }
+
+    set({
+      rawRequest: result.request.rawText,
+      analysisStatus: "succeeded",
+      analysisResult: result,
+      editedBrief: cloneBrief(result.brief),
+      selectedRequirementId: result.requirements[0]?.id ?? null,
+      selectedEvidence:
+        result.requirements[0] && result.requirements[0].status !== "missing"
+          ? result.requirements[0].evidence[0]
+          : null,
+      statusFilter: "all",
+      categoryFilter: "all",
+      checklistProgress,
+      hasManualEdits: false,
+      isPreviewFixture: true,
       error: null,
     });
   },
@@ -139,8 +182,19 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
     });
   },
 
+  selectEvidenceQuote: (requirementId, evidence) => {
+    set({
+      selectedRequirementId: requirementId,
+      selectedEvidence: evidence,
+    });
+  },
+
   setStatusFilter: (filter) => {
     set({ statusFilter: filter });
+  },
+
+  setCategoryFilter: (category) => {
+    set({ categoryFilter: category });
   },
 
   updateBriefSection: (section, value) => {
@@ -188,6 +242,22 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
 
     // User additions remain separate from client-confirmed scope.
     updated.scopeOfWork.userProposedAdditions.push(addition);
+
+    set({
+      editedBrief: updated,
+      hasManualEdits: true,
+    });
+  },
+
+  removeUserProposedAddition: (id) => {
+    const current = get().editedBrief;
+    if (!current) return;
+
+    const updated = cloneBrief(current);
+    updated.scopeOfWork.userProposedAdditions =
+      updated.scopeOfWork.userProposedAdditions.filter(
+        (item) => item.id !== id
+      );
 
     set({
       editedBrief: updated,

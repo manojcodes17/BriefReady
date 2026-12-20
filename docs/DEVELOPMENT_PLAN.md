@@ -4,8 +4,8 @@
 
 | Phase | Scope | Status | Dependencies |
 |---|---|---|---|
-| **Phase 1** | Project foundation, tokens, types, Zod schemas, Zustand store, page shells, `POST /api/analyze` validation + 501, testing & docs | **Completed and verified** | None |
-| **Phase 2** | Premium UI/UX implementation (landing page, split-screen workbench, editor, deliverables, questions, animations) | Pending approval | Phase 1 |
+| **Phase 1** | Project foundation, tokens, types, Zod schemas, Zustand store, page shells, `POST /api/analyze` validation + 501, testing & docs | **Completed and verified (`2c4a5e7`)** | None |
+| **Phase 2** | Premium UI/UX implementation (landing page, split-screen workbench, editor, deliverables, questions, animations, ESLint 9 & local fonts) | **Completed and verified** | Phase 1 |
 | **Phase 3** | Official Google Gemini SDK integration, configurable model, timeout & error handling | Pending | Phase 1 |
 | **Phase 4** | Context-aware requirement extraction & candidate schema | Pending | Phase 3 |
 | **Phase 5** | Deterministic evidence verification, character offsets, semantic checks & highlighting | Pending | Phase 2, 4 |
