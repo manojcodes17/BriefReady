@@ -108,7 +108,7 @@ export function RequirementCard({
                   type="button"
                   onClick={() => onSelectQuote(quote)}
                   className={cn(
-                    "inline-flex min-h-9 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left text-xs transition-[border-color,background-color] duration-150",
+                    "inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left text-xs whitespace-normal transition-[border-color,background-color] duration-150",
                     isActiveQuote
                       ? "border-primary bg-primary/15 text-foreground"
                       : "border-border bg-background/70 text-muted-foreground hover:border-input hover:text-foreground"
@@ -118,7 +118,7 @@ export function RequirementCard({
                     className="size-3 shrink-0 text-primary"
                     aria-hidden="true"
                   />
-                  <span>
+                  <span className="min-w-0 break-words">
                     &ldquo;{quote.quote}&rdquo;
                     {quote.occurrenceIndex > 0
                       ? ` (#${quote.occurrenceIndex + 1})`

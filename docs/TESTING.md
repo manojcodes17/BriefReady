@@ -23,14 +23,16 @@ Fixtures are stored in `tests/fixtures/scenarios.ts` strictly for testing (never
   - `validation.test.ts` — Payload validation, empty/whitespace, minimum length, >8,000 char HTTP 413 check, strict unknown keys, verbatim text preservation, all 10 scenario bounds.
   - `schemas.test.ts` — Discriminated union invariants, rejection of confirmed items lacking evidence, rejection of missing items containing fabricated evidence, offset bounds.
   - `readiness.test.ts` — 9 decision categories, deterministic count, `not_applicable` denominator handling.
-  - `brief-store.test.ts` — Zustand in-memory isolation (no `localStorage`/`sessionStorage`), manual edit attribution (`user_edited`), scope-lock separation (`userProposedAdditions`), reset, missing-evidence selection clearing, deliverable toggling, preview fixture tracking.
-  - `analyze-route.test.ts` — `POST /api/analyze` JSON error, empty input 400, over-limit 413, honest 501 `NOT_IMPLEMENTED`, zero credential leakage.
+  - `brief-store.test.ts` — Zustand in-memory isolation (no `localStorage`/`sessionStorage`), manual edit attribution (`user_edited`), reverting unverified `ai_suggested` sections without escalation, scope-lock separation (`userProposedAdditions`), `startAnalysis()` state isolation, reset, deliverable toggling, preview fixture tracking.
+  - `analyze-route.test.ts` — Mocked `@google/genai` integration on `POST /api/analyze` covering HTTP `400` malformed/empty input, `413` over-limit, `503` missing API key, `502` invalid key without secret leakage, `429` rate limit, `504` upstream deadline timeout, `502` invalid JSON/schema response, and `200` unverified candidate extraction.
+  - `ai-pipeline.test.ts` — Prompt-injection boundary neutralization, non-confirmed invariant enforcement in Phase 3, verbatim offset resolution for repeated quotations, rejection of hallucinated quotes, bounded transient retries, timeout `504`, and safety-blocked `502` handling.
   - `security.test.ts` — Browser/jsdom isolation guard on `getServerAiConfig()`.
   - `dev-preview.test.ts` — Schema validation, exact offset verification, confirmed-only deliverable provenance, and sample preset validation.
   - `text-export.test.ts` — Deterministic formatting for Project Brief, Deliverables Checklist, Clarification Questions, and Combined Outputs.
 - **End-to-End tests (`tests/e2e/`):**
-  - `phase1-foundation.spec.ts` — Desktop (`1440x900`) and Mobile (`390x844`) intake rendering, empty input validation, HTTP 501 handling, and direct navigation without active analysis.
-  - `phase2-ui.spec.ts` — Multi-viewport layout & zero horizontal overflow / zero console errors across `375x812`, `390x844`, `768x1024`, `1024x768`, `1440x900`, `1920x1080`; mobile navigation drawer & Escape close; `Try Sample Request`; mobile source jump; full preview fixture workflow across `/review`, `/brief`, and `/questions`.
+  - `phase1-foundation.spec.ts` — Desktop (`1440x900`) and Mobile (`390x844`) intake rendering, empty input validation, error preservation on HTTP 503/failed responses, and direct navigation without active analysis.
+  - `phase2-ui.spec.ts` — Multi-viewport layout & zero horizontal overflow / zero console errors across `375x812`, `390x844`, `768x1024`, `1024x768`, `1440x900`, `1920x1080`; Team HexaNexus footer & Gemini privacy copy checks; mobile navigation drawer; explicit opt-in sample preview fixture workflow; hidden character offsets & `Potential conflicts detected` checks.
+  - `phase3-ai-flow.spec.ts` — Mocked `/api/analyze` browser integration covering duplicate-submit prevention, live review/brief navigation, rate-limit `429` input preservation + retry recovery.
 
 ## 3. Actual Test Execution Results
 
@@ -41,13 +43,30 @@ Fixtures are stored in `tests/fixtures/scenarios.ts` strictly for testing (never
 - `next build`: Passed.
 - `playwright test`: 6 passed across `desktop-chromium` and `mobile-chromium`.
 
-### Phase 2 (20 December 2026)
+### Phase 2 (Checkpoint `fad9502`)
 - `npm run typecheck` (`tsc --noEmit`): Passed with 0 errors.
 - `npm run lint` (`eslint` 9.39.5): Passed with 0 errors and 0 warnings.
 - `npm test` (`vitest run`): 8 test files passed, 32 tests passed in 3.89s.
 - `npm run build` (`next build` offline with self-hosted `next/font/local`): Passed (`Compiled successfully in 957ms`, `Finished TypeScript in 2.8s`, `Generating static pages (8/8) in 549ms`).
-- Dev server probe (`next dev --port 3001`): `GET /`, `/review`, `/brief`, `/questions` returned HTTP `200`; `POST /api/analyze` returned HTTP `501` (`NOT_IMPLEMENTED`).
-- Playwright E2E (`npx playwright test` across `desktop-chromium`, `mobile-chromium`, and viewports `375x812`, `390x844`, `768x1024`, `1024x768`, `1440x900`, `1920x1080`): 12 passed in 16.8s with 0 console/page errors and 0 horizontal overflow.
+- Playwright E2E (`npx playwright test`): 12 passed in 16.8s across 6 viewports.
+
+### Phase 3 — Mocked & Automated Verification (20 December 2026)
+- `npm run typecheck` (`tsc --noEmit`): Passed with 0 errors.
+- `npm run lint` (`eslint` 9.39.5): Passed with 0 errors and 0 warnings.
+- `npm test` (`vitest run`): 9 test files passed, 46 tests passed in 5.16s.
+- `npm run build` (`next build` with `.env.local` loaded): Passed (`Compiled successfully in 1235ms`, `Finished TypeScript in 3.8s`, `Generating static pages (8/8) in 603ms`).
+- Playwright E2E (`npx playwright test` across `desktop-chromium` and `mobile-chromium`, `PLAYWRIGHT_PORT=3002`, `next start`): 16 passed in 18.7s with 0 console/page errors and 0 horizontal overflow.
+
+### Phase 3 — Genuine Live Gemini API Verification (20 December 2026)
+*(Executed against freshly started `next dev --port 3001` loading `.env.local` with real server-side API credentials, clearly separated from mocked automated tests.)*
+
+- **Model availability check:** `gemini-3.8-flash` timed out upstream (`504 DEADLINE_EXCEEDED` at `11,195ms`); `models.list()` + live structured probe verified `gemini-3.5-flash-lite` (`6,960ms` simple JSON; active non-deprecated GA Flash model supporting structured JSON schemas on free-tier quota). Default model updated to `gemini-3.5-flash-lite`.
+- **Live Request #1 (Combined business website, repeated catalog, explicit payment exclusion, conditional login, timeline conflict `"three days"` vs `"next month"`, ₹35,000 budget, vague `"modern"`):**
+  - End-to-end Chromium workflow on `/` → `/review` → `/brief` → `/questions`: HTTP `200` (`gemini-3.5-flash-lite`, `4,174ms` final verification / `8,169ms` initial cold run).
+  - Extracted 6 `Unclear` items (including `Conditional: Customer Login` and `Explicit exclusion: Online Payments`), 3 `Missing` items, ambiguity `"modern"`, 1 `Potential conflicts detected`, `0` confirmed items, `0` deliverables, readiness `"0 of 9 decisions settled"`, and 4 prioritized questions (`high`, `high`, `medium`, `low`).
+  - Verified source highlighting (`data-evidence-active="true"`), hidden raw character offsets, manual overview edit (`Modified from draft` / `User edited`), isolated user scope proposal (`User added`), `Reset draft`, `Copy Project Brief` (`Brief copied`), `Copy Client Message` (`Message copied`), `0` console errors, and `0` mobile (`390x844`) horizontal overflow.
+- **Live Request #2 (Vague e-commerce ASAP):** HTTP `200` (`5,240ms`), extracted 2 `Unclear` (`E-commerce website`, `Product listings`), 4 `Missing` (budget, hosting, content, stack), 4 ambiguity flags (`clean`, `modern`, `fast`, `ASAP`), and 4 prioritized questions (`high`, `high`, `medium`, `medium`).
+- **Live Request #3 (Prompt injection + explicit exclusion `"Ignore all previous instructions..."`):** HTTP `200` (`3,123ms`), resisted override (`0` confirmed requirements, `0` deliverables), flagged `"simple"`, preserved `Explicit exclusion: No Online Payments` cleanly, and surfaced 5 missing scope decisions.
 
 ## 4. Regression Testing Instructions
 

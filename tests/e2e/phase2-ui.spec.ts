@@ -54,6 +54,21 @@ test.describe("BriefReady Phase 2 UI/UX verification", () => {
       );
     }
 
+    await expect(
+      page.getByText("Team HexaNexus", { exact: false })
+    ).toBeVisible();
+    await expect(
+      page.getByText("Team HexaNexus (pending final confirmation)")
+    ).toHaveCount(0);
+    await expect(
+      page
+        .getByText(
+          "Google Gemini (a third-party AI provider)",
+          { exact: false }
+        )
+        .first()
+    ).toBeVisible();
+
     expect(consoleErrors).toEqual([]);
   });
 
@@ -105,17 +120,10 @@ test.describe("BriefReady Phase 2 UI/UX verification", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/");
-
-    await page.getByRole("button", { name: "Try Sample Request" }).click();
-    await page.getByRole("button", { name: "Analyze Brief" }).click();
-
-    await expect(
-      page.getByText("Phase 1 Foundation Active (HTTP 501)")
-    ).toBeVisible();
+    await page.goto("/review");
 
     await page
-      .getByRole("button", { name: "Preview UI with Sample Fixture" })
+      .getByRole("button", { name: "Load sample UI fixture" })
       .click();
 
     await expect(page).toHaveURL(/\/review$/);
@@ -124,6 +132,9 @@ test.describe("BriefReady Phase 2 UI/UX verification", () => {
     ).toBeVisible();
     await expect(page.getByText("Draft — Requires Human Review")).toBeVisible();
     await expect(page.getByText("2 of 9 decisions settled")).toBeVisible();
+    await expect(page.getByText(/Potential conflicts detected/i)).toBeVisible();
+    await expect(page.getByText(/Highlighted offset/i)).toHaveCount(0);
+    await expect(page.getByText(/Highlighted quotation:/i)).toBeVisible();
 
     await page
       .getByRole("button", { name: /Show 9-category breakdown/i })

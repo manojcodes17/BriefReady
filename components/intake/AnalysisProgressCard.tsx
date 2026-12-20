@@ -1,14 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import {
-  AlertCircle,
-  ArrowRight,
-  FlaskConical,
-  Info,
-  Loader2,
-  RotateCcw,
-} from "lucide-react";
+import { AlertCircle, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { AnalysisError } from "@/types/brief";
@@ -26,14 +18,31 @@ interface AnalysisProgressCardProps {
   isAnalyzing: boolean;
   error: AnalysisError | null;
   onRetry: () => void;
-  onLoadPreviewFixture: () => void;
+}
+
+function getErrorHeading(error: AnalysisError | null): string {
+  switch (error?.code) {
+    case "INPUT_TOO_LONG":
+      return "Input exceeds character limit";
+    case "EMPTY_INPUT":
+      return "Client request required";
+    case "RATE_LIMITED":
+      return "Rate limit or quota reached";
+    case "TIMEOUT":
+      return "Analysis timed out";
+    case "INVALID_AI_RESPONSE":
+      return "AI response failed safety validation";
+    case "AI_ERROR":
+      return "AI analysis unavailable";
+    default:
+      return "Unable to analyze request";
+  }
 }
 
 export function AnalysisProgressCard({
   isAnalyzing,
   error,
   onRetry,
-  onLoadPreviewFixture,
 }: AnalysisProgressCardProps) {
   if (!isAnalyzing && !error) {
     return null;
@@ -53,11 +62,11 @@ export function AnalysisProgressCard({
               aria-hidden="true"
             />
             <span className="font-heading text-sm font-semibold text-foreground">
-              Submitting request to verification pipeline
+              Extracting candidate requirements via Google Gemini
             </span>
           </div>
           <span className="text-xs text-muted-foreground">
-            Processing
+            Processing request
           </span>
         </div>
 
@@ -71,7 +80,7 @@ export function AnalysisProgressCard({
               key={stage}
               className={cn(
                 "flex items-center gap-2 rounded-md border px-2.5 py-2 text-xs",
-                index === 0
+                index === 0 || index === 1
                   ? "border-primary/40 bg-primary/10 text-foreground"
                   : "border-border bg-card/50 text-muted-foreground"
               )}
@@ -79,7 +88,7 @@ export function AnalysisProgressCard({
               <span
                 className={cn(
                   "inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[11px] font-medium",
-                  index === 0
+                  index === 0 || index === 1
                     ? "bg-primary text-primary-foreground"
                     : "bg-secondary text-muted-foreground"
                 )}
@@ -90,50 +99,6 @@ export function AnalysisProgressCard({
             </li>
           ))}
         </ol>
-      </div>
-    );
-  }
-
-  if (error?.code === "NOT_IMPLEMENTED") {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="space-y-4 rounded-xl border border-status-unclear-border bg-status-unclear-bg/90 p-4 text-sm text-foreground"
-      >
-        <div className="flex items-start gap-3">
-          <Info
-            className="mt-0.5 size-4 shrink-0 text-status-unclear"
-            aria-hidden="true"
-          />
-          <div className="space-y-1">
-            <p className="font-heading font-semibold text-foreground">
-              Phase 1 Foundation Active (HTTP 501)
-            </p>
-            <p className="leading-relaxed text-muted-foreground">
-              {error.message}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="default"
-            onClick={onLoadPreviewFixture}
-            className="min-h-11 border-primary/40 bg-background/80 text-foreground hover:bg-background"
-          >
-            <FlaskConical className="size-4 text-primary" aria-hidden="true" />
-            <span>Preview UI with Sample Fixture</span>
-          </Button>
-          <Button asChild variant="ghost" size="default" className="min-h-11">
-            <Link href="/review">
-              <span>Inspect empty review state</span>
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-          </Button>
-        </div>
       </div>
     );
   }
@@ -150,14 +115,13 @@ export function AnalysisProgressCard({
           aria-hidden="true"
         />
         <div className="space-y-1">
-          <p className="font-heading font-semibold">
-            {error?.code === "INPUT_TOO_LONG"
-              ? "Input exceeds character limit"
-              : error?.code === "EMPTY_INPUT"
-                ? "Client request required"
-                : "Unable to analyze request"}
+          <p className="font-heading font-semibold">{getErrorHeading(error)}</p>
+          <p className="text-muted-foreground">
+            {error?.message}
+            {error?.retryAfterSeconds
+              ? ` Suggested wait: ${error.retryAfterSeconds}s.`
+              : ""}
           </p>
-          <p className="text-muted-foreground">{error?.message}</p>
         </div>
       </div>
 

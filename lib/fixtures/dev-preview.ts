@@ -716,7 +716,7 @@ export function createDevPreviewFixture(): AnalysisResult {
       "Once these are confirmed, we can lock the final brief and begin.",
     ].join("\n"),
     warnings: [
-      "Development UI Fixture Active — Sample data loaded strictly for Phase 2 UI verification (not live AI output).",
+      "Development UI Fixture Active — Sample data loaded strictly for UI preview (not live AI output).",
     ],
   };
 

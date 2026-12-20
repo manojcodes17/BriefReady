@@ -16,7 +16,8 @@ BriefReady is a Next.js App Router application structured around strict separati
   - `validation/` — Zod schemas and request validation.
   - `security/` — Server config accessors, input bounds, privacy constants.
   - `readiness/` — Deterministic 9-category readiness calculator.
-  - `ai/`, `evidence/`, `classification/`, `ambiguity/`, `generators/` — Staged for Phases 3–8.
+  - `ai/` — Server-side Google Gemini SDK integration (`gemini-3.5-flash-lite`), structured JSON extraction schema, prompt-injection defense, timeout/retry handling, and conservative Phase 3 candidate mapping (`client.ts`, `prompt.ts`, `schema.ts`, `mapper.ts`, `index.ts`).
+  - `evidence/`, `classification/`, `ambiguity/`, `generators/` — Full deterministic verification & synthesis algorithms staged for Phases 4–8 (`text-export.ts` active).
 
 ## 2. Data Flow & AI Processing Pipeline
 
@@ -50,8 +51,11 @@ Client Input
 - **Error Responses (`AnalysisError`):**
   - `400` (`EMPTY_INPUT` / `INVALID_INPUT`) — Empty, malformed JSON, non-string, or too short.
   - `413` (`INPUT_TOO_LONG`) — Exceeds configured maximum character length.
-  - `501` (`NOT_IMPLEMENTED`) — **Phase 1 behavior** for valid payloads, explicitly indicating live Gemini analysis is scheduled for Phase 3.
-  - `429` (`RATE_LIMITED`), `504` (`TIMEOUT`), `502` (`AI_ERROR` / `INVALID_AI_RESPONSE`) — Reserved for Phase 3+ live integration.
+  - `503` (`AI_ERROR`) — `GEMINI_API_KEY` missing or unconfigured on the server.
+  - `429` (`RATE_LIMITED`) — Gemini quota or rate limit exceeded (retryable).
+  - `504` (`TIMEOUT`) — Server deadline or upstream Gemini `DEADLINE_EXCEEDED` timeout (retryable).
+  - `502` (`AI_ERROR` / `INVALID_AI_RESPONSE`) — Auth rejection, transient network failure, empty/blocked response, malformed JSON, or Zod schema mismatch.
+- **Phase 3 Model & Safety Policy:** Defaults to `gemini-3.5-flash-lite` (verified live for low latency, free-tier quota compatibility, and structured schema adherence after `gemini-3.8-flash` hit `504 DEADLINE_EXCEEDED`). SDK `httpOptions.retryOptions.attempts` is fixed to `1` so BriefReady enforces bounded single retries within `timeoutMs` cleanly. Raw candidates remain unverified (`unclear` or `missing`) with `deliverables: []` until Phase 5 verification.
 
 ## 4. Evidence Verification & Classification Invariants
 

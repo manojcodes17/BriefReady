@@ -159,6 +159,59 @@ export const RawAiCandidateRequirementSchema = z.strictObject({
   isConditional: z.boolean().optional(),
 });
 
+export const RawAiConditionalRequirementSchema = z.strictObject({
+  title: z.string().min(1),
+  description: z.string().min(1),
+  conditionSummary: z.string().min(1),
+  supportingQuotes: z.array(z.string()),
+});
+
+export const RawAiExplicitExclusionSchema = z.strictObject({
+  title: z.string().min(1),
+  description: z.string().min(1),
+  supportingQuotes: z.array(z.string()),
+});
+
+export const RawAiAmbiguousExpressionSchema = z.strictObject({
+  term: z.string().min(1),
+  quote: z.string().min(1),
+  explanation: z.string().min(1),
+  suggestedQuestion: z.string().min(1),
+});
+
+export const RawAiMissingDecisionSchema = z.strictObject({
+  category: RequirementCategorySchema,
+  title: z.string().min(1),
+  description: z.string().min(1),
+  rationale: z.string().min(1),
+});
+
+export const RawAiPotentialContradictionSchema = z.strictObject({
+  summary: z.string().min(1),
+  explanation: z.string().min(1),
+  supportingQuotes: z.array(z.string()),
+});
+
+export const RawAiClarificationQuestionCandidateSchema = z.strictObject({
+  priority: QuestionPrioritySchema,
+  impactArea: ImpactAreaSchema,
+  category: RequirementCategorySchema,
+  question: z.string().min(1),
+  rationale: z.string().min(1),
+});
+
+export const RawGeminiExtractionSchema = z.strictObject({
+  projectCategory: z.string().min(1),
+  summaryNotice: z.string().min(1),
+  candidateRequirements: z.array(RawAiCandidateRequirementSchema),
+  conditionalRequirements: z.array(RawAiConditionalRequirementSchema),
+  explicitExclusions: z.array(RawAiExplicitExclusionSchema),
+  ambiguousWording: z.array(RawAiAmbiguousExpressionSchema),
+  missingDecisions: z.array(RawAiMissingDecisionSchema),
+  potentialContradictions: z.array(RawAiPotentialContradictionSchema),
+  clarificationQuestions: z.array(RawAiClarificationQuestionCandidateSchema),
+});
+
 export const AmbiguityFlagSchema = z.strictObject({
   id: z.string().min(1),
   term: z.string().min(1),

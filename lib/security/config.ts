@@ -5,11 +5,12 @@
 
 export const MAX_CLIENT_REQUEST_CHARS = 8000;
 export const MIN_CLIENT_REQUEST_CHARS = 10;
-export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const DEFAULT_AI_TIMEOUT_MS = 25_000;
+export const DEFAULT_AI_MAX_RETRIES = 1;
 
 export const PRIVACY_DISCLOSURE =
-  "Submitted client requests are kept in temporary browser memory and are not stored in a database. When live AI analysis is enabled, submitted text is processed server-side via Google Gemini.";
+  "Submitted client requests stay in temporary browser memory with no database storage, and are processed server-side via Google Gemini (a third-party AI provider). Avoid pasting unnecessary personal secrets or credentials.";
 
 export const HUMAN_REVIEW_NOTICE = "Draft — Requires Human Review" as const;
 
@@ -18,6 +19,24 @@ export interface ServerAiConfig {
   readonly model: string;
   readonly maxInputChars: number;
   readonly timeoutMs: number;
+  readonly maxRetries: number;
+}
+
+/**
+ * Reads the Google Gemini API key strictly on the server.
+ * Separate from ServerAiConfig so secrets never appear in meta/config payloads.
+ */
+export function getGeminiApiKey(): string | null {
+  if (typeof window !== "undefined") {
+    throw new Error("Gemini API credentials cannot be accessed from client code.");
+  }
+
+  const raw = process.env.GEMINI_API_KEY?.trim();
+  if (!raw || raw === "your_gemini_api_key_here") {
+    return null;
+  }
+
+  return raw;
 }
 
 /**
@@ -41,13 +60,20 @@ export function getServerAiConfig(): ServerAiConfig {
       ? Math.min(Math.floor(rawTimeout), 60_000)
       : DEFAULT_AI_TIMEOUT_MS;
 
+  const rawRetries = Number(process.env.BRIEFREADY_AI_MAX_RETRIES);
+  const maxRetries =
+    Number.isFinite(rawRetries) && rawRetries >= 0
+      ? Math.min(Math.floor(rawRetries), 2)
+      : DEFAULT_AI_MAX_RETRIES;
+
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
-  const hasApiKey = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const hasApiKey = Boolean(getGeminiApiKey());
 
   return {
     hasApiKey,
     model,
     maxInputChars,
     timeoutMs,
+    maxRetries,
   };
 }

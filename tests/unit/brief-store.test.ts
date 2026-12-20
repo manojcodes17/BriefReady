@@ -226,5 +226,22 @@ describe("useBriefStore", () => {
 
     useBriefStore.getState().startAnalysis();
     expect(useBriefStore.getState().isPreviewFixture).toBe(false);
+    expect(useBriefStore.getState().analysisResult).toBeNull();
+  });
+
+  it("preserves ai_suggested sourceType when reverting a manually edited unverified section", () => {
+    const result = buildTestAnalysisResult();
+    useBriefStore.getState().setAnalysisSuccess(result);
+
+    useBriefStore.getState().updateBriefSection("timeline", "Custom date override");
+    expect(useBriefStore.getState().editedBrief?.timeline.sourceType).toBe(
+      "user_edited"
+    );
+
+    useBriefStore.getState().updateBriefSection("timeline", "To be confirmed.");
+    expect(useBriefStore.getState().editedBrief?.timeline.sourceType).toBe(
+      "ai_suggested"
+    );
+    expect(useBriefStore.getState().editedBrief?.timeline.isEdited).toBe(false);
   });
 });

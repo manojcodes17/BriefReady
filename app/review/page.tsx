@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, FilterX } from "lucide-react";
+import { ArrowRight, FilterX, Info } from "lucide-react";
 import { WorkspacePageFrame } from "@/components/animations/MotionPrimitives";
 import { OriginalRequestViewer } from "@/components/evidence/OriginalRequestViewer";
 import { ContradictionWarnings } from "@/components/requirements/ContradictionWarnings";
@@ -257,6 +257,23 @@ export default function ReviewPage() {
         <div className="space-y-6">
           <PreviewFixtureBanner />
           <HumanReviewBanner />
+          {analysisResult.warnings.length > 0 && (
+            <div
+              role="status"
+              aria-label="Analysis verification notices"
+              className="flex items-start gap-3 rounded-lg border border-border bg-card px-4 py-3 text-xs leading-relaxed text-muted-foreground"
+            >
+              <Info
+                className="mt-0.5 size-4 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <ul className="space-y-1">
+                {analysisResult.warnings.map((warning, idx) => (
+                  <li key={`${idx}-${warning.slice(0, 24)}`}>{warning}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <ReadinessCard readiness={analysisResult.readiness} />
           <ContradictionWarnings
             contradictions={analysisResult.contradictions}
@@ -302,7 +319,7 @@ export default function ReviewPage() {
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <div
               className={cn(
-                "lg:sticky lg:top-20 lg:col-span-5 lg:block",
+                "min-w-0 lg:sticky lg:top-20 lg:col-span-5 lg:block",
                 mobileTab === "original" ? "block" : "hidden"
               )}
             >
@@ -310,7 +327,7 @@ export default function ReviewPage() {
             </div>
             <div
               className={cn(
-                "lg:col-span-7 lg:block",
+                "min-w-0 lg:col-span-7 lg:block",
                 mobileTab === "requirements" ? "block" : "hidden"
               )}
             >

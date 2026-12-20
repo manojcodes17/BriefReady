@@ -211,11 +211,15 @@ export function OriginalRequestViewer({
 
         {activeEvidence ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-background/70 px-3 py-2 text-xs text-muted-foreground">
-            <MapPin className="size-3.5 text-primary" aria-hidden="true" />
+            <MapPin className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span>
-              Highlighted offset{" "}
+              Highlighted quotation:{" "}
               <span className="font-medium text-foreground">
-                {activeEvidence.startOffset}&ndash;{activeEvidence.endOffset}
+                &ldquo;
+                {activeEvidence.quote.length > 72
+                  ? `${activeEvidence.quote.slice(0, 69)}...`
+                  : activeEvidence.quote}
+                &rdquo;
               </span>
               {activeEvidence.occurrenceIndex > 0
                 ? ` (occurrence #${activeEvidence.occurrenceIndex + 1})`

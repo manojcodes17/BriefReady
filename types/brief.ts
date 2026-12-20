@@ -132,6 +132,63 @@ export interface RawAiCandidateRequirement {
   isConditional?: boolean;
 }
 
+export interface RawAiConditionalRequirement {
+  title: string;
+  description: string;
+  conditionSummary: string;
+  supportingQuotes: string[];
+}
+
+export interface RawAiExplicitExclusion {
+  title: string;
+  description: string;
+  supportingQuotes: string[];
+}
+
+export interface RawAiAmbiguousExpression {
+  term: string;
+  quote: string;
+  explanation: string;
+  suggestedQuestion: string;
+}
+
+export interface RawAiMissingDecision {
+  category: RequirementCategory;
+  title: string;
+  description: string;
+  rationale: string;
+}
+
+export interface RawAiPotentialContradiction {
+  summary: string;
+  explanation: string;
+  supportingQuotes: string[];
+}
+
+export interface RawAiClarificationQuestionCandidate {
+  priority: QuestionPriority;
+  impactArea: ImpactArea;
+  category: RequirementCategory;
+  question: string;
+  rationale: string;
+}
+
+/**
+ * Top-level structured JSON extraction returned by Gemini before deterministic verification.
+ * Always parsed via RawGeminiExtractionSchema and never passed unverified into confirmed scope.
+ */
+export interface RawGeminiExtraction {
+  projectCategory: string;
+  summaryNotice: string;
+  candidateRequirements: RawAiCandidateRequirement[];
+  conditionalRequirements: RawAiConditionalRequirement[];
+  explicitExclusions: RawAiExplicitExclusion[];
+  ambiguousWording: RawAiAmbiguousExpression[];
+  missingDecisions: RawAiMissingDecision[];
+  potentialContradictions: RawAiPotentialContradiction[];
+  clarificationQuestions: RawAiClarificationQuestionCandidate[];
+}
+
 export interface AmbiguityFlag {
   id: string;
   term: string;

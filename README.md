@@ -28,7 +28,7 @@ BriefReady separates verified client evidence from ambiguity and unanswered deci
 - **Styling & UI:** Tailwind CSS `4.3.3`, shadcn/ui (`radix-nova`, Radix UI `1.9.1`), Lucide React `1.94.0`, Framer Motion `15.0.3`
 - **Fonts:** Self-hosted variable `Space Grotesk` (headings) & `Inter` (body / tabular numbers) via `next/font/local` (`app/fonts/*.woff2`) with system fallbacks
 - **Validation & State:** Zod `4.6.7`, Zustand `5.1.0` (temporary in-memory state only)
-- **AI SDK:** Official Google Gemini SDK (`@google/genai` `3.12.0`, configurable server-side model; live integration scheduled for Phase 3)
+- **AI SDK:** Official Google Gemini SDK (`@google/genai` `3.12.0`, server-side structured extraction defaulting to `gemini-3.5-flash-lite`, configurable via `GEMINI_MODEL`)
 - **Testing:** Vitest `5.1.2`, Testing Library (`@testing-library/react` `16.3.3`), Playwright `1.66.1`, ESLint `^9.39.5`
 - **Deployment Target:** Vercel (no database, no authentication)
 
@@ -41,7 +41,7 @@ BriefReady/
 │   ├── review/page.tsx          # Evidence review shell
 │   ├── brief/page.tsx           # Project brief & deliverables shell
 │   ├── questions/page.tsx       # Clarification questions shell
-│   └── api/analyze/route.ts     # POST /api/analyze (Zod-validated, Phase 1 HTTP 501)
+│   └── api/analyze/route.ts     # POST /api/analyze (Zod-validated + live Gemini extraction)
 ├── components/                  # Modular UI, layout, shared, intake, and domain shells
 ├── lib/                         # Validation, security config, readiness, and Phase 3-8 modules
 ├── store/brief-store.ts         # Temporary in-memory Zustand store
@@ -71,10 +71,11 @@ All variables in `.env.example` are server-side only (never `NEXT_PUBLIC_*`):
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `GEMINI_API_KEY` | Server-side Google Gemini API credential (used in Phase 3+) | None |
-| `GEMINI_MODEL` | Configurable Gemini model ID | `gemini-2.5-flash` |
+| `GEMINI_API_KEY` | Server-side Google Gemini API credential (`@google/genai`) | None |
+| `GEMINI_MODEL` | Configurable Gemini model ID | `gemini-3.5-flash-lite` |
 | `BRIEFREADY_MAX_INPUT_CHARS` | Maximum allowed client request length | `8000` |
 | `BRIEFREADY_AI_TIMEOUT_MS` | Server-side Gemini call timeout (ms) | `25000` |
+| `BRIEFREADY_AI_MAX_RETRIES` | Bounded retries on transient failures (`0`–`2`) | `1` |
 
 ## Development Commands
 
@@ -123,15 +124,16 @@ Deploy to Vercel with zero database or auth setup:
 - **Untrusted input handling:** Client text is treated strictly as untrusted data and validated against strict Zod schemas with a configurable 8,000-character cap.
 - **Rate-limiting note:** An in-memory rate limiter does not provide reliable distributed protection across serverless Vercel instances; distributed rate limiting / edge protection must be documented and addressed before public deployment (Phase 10).
 
-## Completed Features (Phases 1 & 2)
+## Completed Features (Phases 1–3)
 
-- **Phase 1 — Foundation:** Next.js 16 App Router, React 19, strict TypeScript (`noUncheckedIndexedAccess`), Tailwind CSS v4, shadcn/ui (`radix-nova`), ESLint 9.39.5 alignment (zero peer warnings), self-hosted local variable fonts (`Space Grotesk` + `Inter`), strongly typed contracts & Zod v4 schemas, temporary in-memory Zustand store, `POST /api/analyze` Zod validation returning HTTP `501`, and test/docs foundation.
-- **Phase 2 — Premium UI/UX:** Complete responsive landing page with hero animation, subtle grid backdrop, Try Sample Request preset selector, How It Works, and 8-card Feature Showcase; honest indeterminate AI processing status UI; split-screen Evidence Review dashboard with character-offset highlighting, multi-occurrence jumps, contradiction warnings, and 9-category Readiness Indicator; Notion-inspired editable Project Brief with source attribution, Scope-Lock separation, and interactive Deliverables Checklist; prioritized Clarification Questions panel (`High`, `Medium`, `Low`) with client-ready message editor and clipboard feedback; and clearly labelled Development UI Preview Fixtures for inspecting populated states without faking AI analysis.
+- **Phase 1 — Foundation:** Next.js 16 App Router, React 19, strict TypeScript (`noUncheckedIndexedAccess`), Tailwind CSS v4, shadcn/ui (`radix-nova`), ESLint 9.39.5 alignment (zero peer warnings), self-hosted local variable fonts (`Space Grotesk` + `Inter`), strongly typed contracts & Zod v4 schemas, temporary in-memory Zustand store, and test/docs foundation.
+- **Phase 2 — Premium UI/UX:** Complete responsive landing page with hero animation, subtle grid backdrop, Try Sample Request preset selector, How It Works, and 8-card Feature Showcase; honest indeterminate AI processing status UI; split-screen Evidence Review dashboard with character-offset highlighting, multi-occurrence jumps, potential conflict warnings, and 9-category Readiness Indicator; Notion-inspired editable Project Brief with source attribution, Scope-Lock separation, and interactive Deliverables Checklist; prioritized Clarification Questions panel (`High`, `Medium`, `Low`) with client-ready message editor and clipboard feedback.
+- **Phase 3 — Gemini AI Integration:** Server-side `@google/genai` integration (`lib/ai/`), configurable Flash model (`gemini-3.5-flash-lite`), structured OpenAPI/GenAI JSON schema paired with strict Zod runtime validation (`RawGeminiExtractionSchema`), nonce-delimited prompt-injection resistance, timeout/rate-limit/auth/invalid-response error mapping, bounded retries, synchronous duplicate-submit prevention, conservative Phase 3 candidate mapping (unverified candidates stay Unclear/Missing with zero unverified items promoted into Confirmed scope or Deliverables), and Section 6 copy/privacy/highlight refinements.
 
 ## Known Limitations
 
-- **Phase 2 Scope:** Live Gemini extraction, deterministic AI evidence matching, ambiguity/contradiction detection algorithms, and automated brief generation remain scheduled for Phases 3–9. `POST /api/analyze` continues returning HTTP `501` (`NOT_IMPLEMENTED`) for valid requests until Phase 3.
-- **Development Preview Fixture:** Populated interface previews use `createDevPreviewFixture()` (`lib/fixtures/dev-preview.ts`), explicitly labelled in the UI as sample data rather than live AI output.
+- **Phase 3 Scope Boundary:** Extracted AI requirements intentionally remain unverified candidates (`Unclear` or `Missing` with `ai_suggested` attribution and `0` confirmed deliverables) until the full deterministic evidence verification, semantic consistency, and brief generation pipeline is completed in Phases 4–9.
+- **Development Preview Fixture:** Explicitly opt-in preview fixtures (`createDevPreviewFixture()` in `lib/fixtures/dev-preview.ts`) are isolated from `/api/analyze` and never substituted automatically when live analysis fails.
 - **Distributed Rate Limiting:** Production serverless rate limiting across Vercel instances remains deferred to Phase 10 and documented as an architectural limitation until configured.
 
 ## Planned Improvements

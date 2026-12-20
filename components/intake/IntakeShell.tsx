@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eraser, Sparkles } from "lucide-react";
 import { AnalysisProgressCard } from "@/components/intake/AnalysisProgressCard";
@@ -13,15 +13,13 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  createDevPreviewFixture,
-  SAMPLE_REQUEST_PRESETS,
-} from "@/lib/fixtures/dev-preview";
+import { SAMPLE_REQUEST_PRESETS } from "@/lib/fixtures/dev-preview";
 import {
   MAX_CLIENT_REQUEST_CHARS,
   PRIVACY_DISCLOSURE,
 } from "@/lib/security/config";
 import { validateAnalyzeRequestPayload } from "@/lib/validation/input";
+import { AnalysisResultSchema } from "@/lib/validation/schemas";
 import { useBriefStore } from "@/store/brief-store";
 import type { AnalysisError } from "@/types/brief";
 
@@ -30,6 +28,7 @@ export function IntakeShell() {
   const textareaId = useId();
   const presetId = useId();
   const hintId = useId();
+  const submittingRef = useRef(false);
 
   const rawRequest = useBriefStore((state) => state.rawRequest);
   const analysisStatus = useBriefStore((state) => state.analysisStatus);
@@ -38,7 +37,6 @@ export function IntakeShell() {
   const startAnalysis = useBriefStore((state) => state.startAnalysis);
   const setAnalysisSuccess = useBriefStore((state) => state.setAnalysisSuccess);
   const setAnalysisError = useBriefStore((state) => state.setAnalysisError);
-  const loadPreviewFixture = useBriefStore((state) => state.loadPreviewFixture);
   const clearWorkspace = useBriefStore((state) => state.clearWorkspace);
 
   const [selectedPresetId, setSelectedPresetId] = useState<string>(
@@ -50,7 +48,7 @@ export function IntakeShell() {
   const isSubmitting = analysisStatus === "analyzing";
 
   async function runAnalysis() {
-    if (isSubmitting) return;
+    if (submittingRef.current || isSubmitting) return;
 
     const validation = validateAnalyzeRequestPayload({
       requestText: rawRequest,
@@ -61,6 +59,7 @@ export function IntakeShell() {
       return;
     }
 
+    submittingRef.current = true;
     startAnalysis();
 
     try {
@@ -72,35 +71,53 @@ export function IntakeShell() {
         body: JSON.stringify({ requestText: validation.data.requestText }),
       });
 
-      const payload = (await response.json()) as {
+      let payload: {
+        result?: unknown;
         error?: AnalysisError;
-      };
+      } | null = null;
+
+      try {
+        payload = (await response.json()) as {
+          result?: unknown;
+          error?: AnalysisError;
+        };
+      } catch {
+        payload = null;
+      }
 
       if (!response.ok) {
         setAnalysisError(
-          payload.error ?? {
+          payload?.error ?? {
             code: "INTERNAL_ERROR",
-            message: `Analysis request failed with status ${response.status}.`,
-            retryable: response.status >= 500 && response.status !== 501,
+            message: `Analysis request failed with HTTP ${response.status}. Your input has been preserved so you can retry.`,
+            retryable: response.status >= 500 || response.status === 429,
           }
         );
         return;
       }
 
-      // Guard for Phase 3 when live AnalysisResult returns.
-      const resultPayload = payload as unknown as {
-        result?: Parameters<typeof setAnalysisSuccess>[0];
-      };
-      if (resultPayload.result) {
-        setAnalysisSuccess(resultPayload.result);
-        router.push("/review");
+      const parsed = AnalysisResultSchema.safeParse(payload?.result);
+      if (!parsed.success) {
+        setAnalysisError({
+          code: "INVALID_AI_RESPONSE",
+          message:
+            "Server analysis payload failed client schema verification. Your input has been preserved so you can retry.",
+          retryable: true,
+        });
+        return;
       }
+
+      setAnalysisSuccess(parsed.data);
+      router.push("/review");
     } catch {
       setAnalysisError({
         code: "AI_ERROR",
-        message: "Unable to reach the analysis endpoint. Please try again.",
+        message:
+          "Network failure while contacting the analysis endpoint. Your input has been preserved so you can retry.",
         retryable: true,
       });
+    } finally {
+      submittingRef.current = false;
     }
   }
 
@@ -123,11 +140,6 @@ export function IntakeShell() {
     if (preset) {
       setRawRequest(preset.requestText);
     }
-  }
-
-  function handleLoadPreviewFixture() {
-    loadPreviewFixture(createDevPreviewFixture());
-    router.push("/review");
   }
 
   return (
@@ -221,7 +233,6 @@ export function IntakeShell() {
             isAnalyzing={isSubmitting}
             error={error}
             onRetry={() => void runAnalysis()}
-            onLoadPreviewFixture={handleLoadPreviewFixture}
           />
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

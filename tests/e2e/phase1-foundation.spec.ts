@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("BriefReady Phase 1 foundation", () => {
+test.describe("BriefReady foundation & validation", () => {
   test("renders intake shell without horizontal overflow", async ({ page }) => {
     await page.goto("/");
 
@@ -26,7 +26,7 @@ test.describe("BriefReady Phase 1 foundation", () => {
     expect(hasHorizontalOverflow).toBe(false);
   });
 
-  test("validates empty input and returns honest Phase 1 501 response on valid input", async ({
+  test("validates empty input and preserves input cleanly when API returns an unconfigured or failed response", async ({
     page,
   }) => {
     await page.goto("/");
@@ -38,6 +38,21 @@ test.describe("BriefReady Phase 1 foundation", () => {
       )
     ).toBeVisible();
 
+    await page.route("**/api/analyze", async (route) => {
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "AI_ERROR",
+            message:
+              "Google Gemini API key is not configured on the server. Add GEMINI_API_KEY to .env.local to enable live analysis.",
+            retryable: false,
+          },
+        }),
+      });
+    });
+
     const sampleRequest =
       "We need a five-page website with a contact form. Budget is ₹25,000.";
     const textarea = page.getByLabel("Client project request");
@@ -45,10 +60,7 @@ test.describe("BriefReady Phase 1 foundation", () => {
 
     await page.getByRole("button", { name: "Analyze Brief" }).click();
 
-    await expect(
-      page.getByText("Phase 1 Foundation Active (HTTP 501)")
-    ).toBeVisible();
-
+    await expect(page.getByText("AI analysis unavailable")).toBeVisible();
     await expect(textarea).toHaveValue(sampleRequest);
   });
 

@@ -64,7 +64,7 @@ export function SiteFooter() {
             Core principle: AI proposes. Code verifies. Humans approve.
           </p>
           <p className="text-foreground/90">
-            CodeWarriors India 2026 &middot; Team HexaNexus (pending final confirmation)
+            CodeWarriors India 2026 &middot; Team HexaNexus
           </p>
         </div>
       </div>

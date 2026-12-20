@@ -63,7 +63,15 @@ export function CopyButton({
         className={cn("min-h-10 gap-2", className)}
       >
         {status === "copied" ? (
-          <Check className="size-4 text-status-confirmed" aria-hidden="true" />
+          <Check
+            className={cn(
+              "size-4",
+              variant === "default"
+                ? "text-primary-foreground"
+                : "text-status-confirmed"
+            )}
+            aria-hidden="true"
+          />
         ) : status === "failed" ? (
           <AlertCircle className="size-4 text-status-missing" aria-hidden="true" />
         ) : (

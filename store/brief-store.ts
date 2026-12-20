@@ -98,6 +98,10 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
   startAnalysis: () => {
     set({
       analysisStatus: "analyzing",
+      analysisResult: null,
+      editedBrief: null,
+      checklistProgress: {},
+      hasManualEdits: false,
       error: null,
       isPreviewFixture: false,
       selectedRequirementId: null,
@@ -199,6 +203,8 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
 
   updateBriefSection: (section, value) => {
     const current = get().editedBrief;
+    const originalSectionSource =
+      get().analysisResult?.brief[section].sourceType ?? "ai_suggested";
     if (!current) return;
 
     const updated = cloneBrief(current);
@@ -213,9 +219,7 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
       isEdited: hasChangedFromGenerated,
       sourceType: hasChangedFromGenerated
         ? "user_edited"
-        : target.sourceType === "user_edited"
-          ? "client_stated"
-          : target.sourceType,
+        : originalSectionSource,
     };
 
     set({

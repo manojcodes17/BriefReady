@@ -17,7 +17,7 @@ export function ContradictionWarnings({
 
   return (
     <section
-      aria-label="Requirement contradiction warnings"
+      aria-label="Potential requirement conflicts"
       className="space-y-3 rounded-xl border border-status-missing-border bg-status-missing-bg/65 p-4"
     >
       <div className="flex items-center gap-2.5">
@@ -26,7 +26,7 @@ export function ContradictionWarnings({
           aria-hidden="true"
         />
         <h2 className="font-heading text-base font-semibold text-foreground">
-          Contradictions detected ({contradictions.length})
+          Potential conflicts detected ({contradictions.length})
         </h2>
       </div>
 
@@ -53,13 +53,13 @@ export function ContradictionWarnings({
                       stmt.evidence
                     )
                   }
-                  className="h-auto min-h-9 justify-start border-status-missing-border/70 bg-card px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-secondary"
+                  className="h-auto min-h-9 max-w-full whitespace-normal justify-start border-status-missing-border/70 bg-card px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-secondary"
                 >
                   <MapPin
                     className="size-3 shrink-0 text-status-missing"
                     aria-hidden="true"
                   />
-                  <span className="line-clamp-1">
+                  <span className="min-w-0 break-words">
                     &ldquo;{stmt.evidence.quote}&rdquo;
                   </span>
                 </Button>
