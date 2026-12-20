@@ -7,6 +7,7 @@ export type ProjectContextKind =
   | "Web application"
   | "SaaS product"
   | "Headless API / Backend service"
+  | "Unclear project type"
   | "Non-project or unclear message";
 
 export interface ProjectContextInfo {
@@ -14,11 +15,16 @@ export interface ProjectContextInfo {
   readonly signalsMatched: readonly string[];
   readonly hasUiSurface: boolean;
   readonly isNonProject: boolean;
+  readonly hasConflictingTypes?: boolean;
 }
 
 interface ContextPatternRule {
-  readonly kind: ProjectContextKind;
-  readonly patterns: readonly RegExp[];
+  readonly kind: Exclude<
+    ProjectContextKind,
+    "Unclear project type" | "Non-project or unclear message"
+  >;
+  readonly explicitPatterns: readonly RegExp[];
+  readonly featurePatterns: readonly RegExp[];
   readonly hasUiSurface: boolean;
 }
 
@@ -28,12 +34,31 @@ const NON_PROJECT_GREETING_PATTERN =
 const SOFTWARE_OR_PROJECT_SIGNAL =
   /\b(website|web\s*site|web\s*app|application|app|portal|dashboard|platform|saas|software|system|ecommerce|e-commerce|store|shop|catalog|catalogue|portfolio|mobile|ios|android|api|backend|database|page|pages|screen|screens|feature|budget|deadline|hosting|domain|cms|crm|erp|login|checkout|payment|build|develop|create|design)\b/i;
 
+const NAV_PAGE_ENUM_TOKEN =
+  /\b(?:home|about|services?|contact|pricing|faq|team|blog|gallery|shop|products?|work|projects?|testimonials?)\b/i;
+
+const EXPLICIT_PAGE_SECTION_LIST_PATTERN =
+  /\b(?:pages?|sections?|tabs?|screens?|views?|menu\s+items?|nav(?:igation)?)\s*(?::|include|including|are|like|such\s+as|featuring|with|-)\s*[^.!?\n]+/gi;
+
+const CAPITALIZED_PAGE_SERIES_PATTERN =
+  /\b[A-Z][a-z]+(?:\s*(?:,|\/)\s*[A-Z][a-z]+)+(?:\s*(?:,|\/)?\s*(?:and|&)\s*[A-Z][a-z]+)?(?:\s+pages?)?\b/g;
+
+const PAGE_NOUN_PORTFOLIO_PATTERN =
+  /\b(?:work\s+|design\s+)?portfolio\s+(?:page|pages|section|sections|tab|tabs|view|views|link|links|menu|gallery|grid)\b/gi;
+
+const ADDITIVE_PORTFOLIO_FEATURE_PATTERN =
+  /\b(?:with|including|plus|has|have|add|featuring|need)\s+(?:a|an)\s+(?:work\s+|project\s+|design\s+)?portfolio(?!(?:\s+(?:web\s*site|site|to\s+showcase|for\s+(?:my|our)\s+work)))(?=\s*(?:,|\.|and\b|or\b|page|section|tab|$))/gi;
+
+const PARENTHETICAL_PAGE_LIST_PATTERN = /\(([^)]+)\)/g;
+
 const CONTEXT_RULES: readonly ContextPatternRule[] = [
   {
     kind: "E-commerce website",
-    patterns: [
-      /\be-?commerce\b/i,
+    explicitPatterns: [
+      /\be-?commerce(?:\s+(?:web\s*site|site|store|platform|app(?:lication)?))?\b/i,
       /\bonline\s+(?:store|shop|marketplace)\b/i,
+    ],
+    featurePatterns: [
       /\bshopping\s+cart\b/i,
       /\bproduct\s+(?:catalog|catalogue|listings)\b/i,
       /\bcheckout\b/i,
@@ -44,9 +69,11 @@ const CONTEXT_RULES: readonly ContextPatternRule[] = [
   },
   {
     kind: "Mobile application",
-    patterns: [
+    explicitPatterns: [
       /\bmobile\s+app(?:lication)?\b/i,
-      /\b(?:ios|android)\s+app\b/i,
+      /\b(?:ios|android)(?:\s*(?:\/|and|or)\s*(?:ios|android))?\s+app(?:lication)?\b/i,
+    ],
+    featurePatterns: [
       /\breact\s+native\b/i,
       /\bflutter\b/i,
       /\b(?:app\s+store|play\s+store)\b/i,
@@ -55,95 +82,205 @@ const CONTEXT_RULES: readonly ContextPatternRule[] = [
   },
   {
     kind: "SaaS product",
-    patterns: [
-      /\bsaas\b/i,
+    explicitPatterns: [
+      /\bsaas(?:\s+(?:product|platform|app(?:lication)?))?\b/i,
+      /\bmulti-?tenant\s+(?:app(?:lication)?|platform|product|saas|system)\b/i,
+    ],
+    featurePatterns: [
       /\bmulti-?tenant\b/i,
-      /\bsubscription\s+(?:plan|tier|billing|platform|product)\b/i,
-      /\bsaas\s+product\b/i,
+      /\bsubscription\s+(?:plan|plans|tier|tiers|billing|platform|product)\b/i,
     ],
     hasUiSurface: true,
   },
   {
     kind: "Management system",
-    patterns: [
-      /\bmanagement\s+system\b/i,
+    explicitPatterns: [
+      /\b(?:[a-z]+\s+)?management\s+system\b/i,
       /\b(?:inventory|school|clinic|hospital|library|employee|hr|booking|hotel|warehouse)\s+(?:management|system)\b/i,
-      /\b(?:crm|erp|hrms)\b/i,
+      /\b(?:crm|erp|hrms)(?:\s+(?:system|platform|software|tool))?\b/i,
     ],
+    featurePatterns: [],
+    hasUiSurface: true,
+  },
+  {
+    kind: "Business website",
+    explicitPatterns: [
+      /\bbusiness\s+(?:web\s*site|site)\b/i,
+      /\bcompany\s+(?:web\s*site|site)\b/i,
+      /\bcorporate\s+(?:web\s*site|site)\b/i,
+      /\bagency\s+(?:web\s*site|site)\b/i,
+      /\bcommercial\s+(?:web\s*site|site)\b/i,
+    ],
+    featurePatterns: [],
     hasUiSurface: true,
   },
   {
     kind: "Portfolio",
-    patterns: [
+    explicitPatterns: [
+      /\b(?:personal|photography|photographer|designer|developer|architect|artist|creative|freelance|minimal|minimalist|modern|clean|simple)?\s*portfolio\s+(?:web\s*site|site)\b/i,
+      /\b(?:personal|photography|photographer|designer|developer|architect|artist|creative|freelance)\s+portfolio\b/i,
+      /\bpersonal\s+(?:web\s*site|site|brand)\b/i,
+      /\b(?:my|our)\s+portfolio\b/i,
+      /\bportfolio\s+to\s+showcase\b/i,
+    ],
+    featurePatterns: [
       /\bportfolio\b/i,
-      /\bshowcase\s+(?:my|our)\s+work\b/i,
-      /\bphotography\s+(?:site|website)\b/i,
-      /\bpersonal\s+(?:site|website|brand)\b/i,
+      /\bshowcase\s+(?:my|our)\s+(?:work|projects|photography|designs)\b/i,
+      /\bphotography\s+(?:web\s*site|site)\b/i,
     ],
     hasUiSurface: true,
   },
   {
     kind: "Headless API / Backend service",
-    patterns: [
+    explicitPatterns: [
       /\bheadless\s+(?:api|backend|service)\b/i,
-      /\bbackend\s+api\s+only\b/i,
+      /\bbackend\s+(?:api|service)\s+only\b/i,
       /\bno\s+ui\b/i,
     ],
+    featurePatterns: [],
     hasUiSurface: false,
   },
   {
     kind: "Web application",
-    patterns: [
+    explicitPatterns: [
       /\bweb\s+app(?:lication)?\b/i,
-      /\bclient\s+portal\b/i,
-      /\bcustomer\s+portal\b/i,
+      /\b(?:client|customer)\s+portal\b/i,
       /\badmin\s+dashboard\b/i,
-      /\b(?:portal|dashboard|platform)\b/i,
     ],
-    hasUiSurface: true,
-  },
-  {
-    kind: "Business website",
-    patterns: [
-      /\bbusiness\s+website\b/i,
-      /\bcompany\s+website\b/i,
-      /\bcorporate\s+(?:site|website)\b/i,
-      /\bagency\s+(?:site|website)\b/i,
-      /\b(?:\d+|five|three|four|six|ten)-?\s*page\s+website\b/i,
-      /\bwebsite\b/i,
-    ],
+    featurePatterns: [/\b(?:portal|dashboard|platform)\b/i],
     hasUiSurface: true,
   },
 ];
 
-const AI_CATEGORY_ALIASES: Record<string, ProjectContextKind> = {
+export const AI_CATEGORY_ALIASES: Record<string, ProjectContextKind> = {
   "business website": "Business website",
   "corporate website": "Business website",
+  "company website": "Business website",
   "marketing website": "Business website",
   "e-commerce website": "E-commerce website",
   "ecommerce website": "E-commerce website",
   "online store": "E-commerce website",
-  "portfolio": "Portfolio",
+  portfolio: "Portfolio",
   "portfolio website": "Portfolio",
+  "personal portfolio": "Portfolio",
   "mobile application": "Mobile application",
   "mobile app": "Mobile application",
   "management system": "Management system",
   "web application": "Web application",
   "web app": "Web application",
   "saas product": "SaaS product",
-  "saas": "SaaS product",
+  saas: "SaaS product",
   "headless api / backend service": "Headless API / Backend service",
   "backend service": "Headless API / Backend service",
+  "unclear project type": "Unclear project type",
   "non-project or unclear message": "Non-project or unclear message",
   "non-project / unclear request": "Non-project or unclear message",
 };
 
-const NEGATED_UI_HINT = /\b(no\s+ui|backend\s+api\s+only|headless\s+api|api\s+service\s+only)\b/i;
-const UI_SCREEN_SIGNAL = /\b(page|pages|website|ui|screen|screens|portal|dashboard|store|portfolio|design)\b/i;
+const NEGATED_UI_HINT =
+  /\b(no\s+ui|backend\s+api\s+only|headless\s+api|api\s+service\s+only)\b/i;
+const UI_SCREEN_SIGNAL =
+  /\b(page|pages|website|web\s*site|ui|screen|screens|portal|dashboard|store|portfolio|design)\b/i;
+
+const CONFLICT_BRIDGE_PATTERN =
+  /\b(?:instead(?:\s+of)?|actually|rather\s+than|not\s+a|not\s+an|wait|switch(?:ing)?\s+to|change\s+to)\b/i;
+
+const PRIMARY_WEBSITE_OR_APP_ARCHETYPES = new Set<ProjectContextKind>([
+  "Business website",
+  "E-commerce website",
+  "Portfolio",
+  "SaaS product",
+  "Management system",
+  "Headless API / Backend service",
+  "Mobile application",
+  "Web application",
+]);
+
+/**
+ * Masks page/section names such as `(Home, About, Services, Portfolio, Contact)` or
+ * `"Portfolio page"` when classifying top-level project type so individual pages never
+ * override an explicitly declared Business website, E-commerce store, or unspecified site.
+ */
+export function stripPageNameAndSectionMentions(rawText: string): string {
+  let masked = rawText;
+
+  masked = masked.replace(PARENTHETICAL_PAGE_LIST_PATTERN, (full, inner: string) => {
+    if ((inner.includes(",") || inner.includes("/")) && NAV_PAGE_ENUM_TOKEN.test(inner)) {
+      return full.replace(/\bportfolio\b/gi, "page_item");
+    }
+    return full;
+  });
+
+  masked = masked.replace(EXPLICIT_PAGE_SECTION_LIST_PATTERN, (segment) =>
+    segment.replace(/\bportfolio\b/gi, "page_item")
+  );
+
+  masked = masked.replace(CAPITALIZED_PAGE_SERIES_PATTERN, (segment) =>
+    NAV_PAGE_ENUM_TOKEN.test(segment)
+      ? segment.replace(/\bportfolio\b/gi, "page_item")
+      : segment
+  );
+
+  masked = masked.replace(PAGE_NOUN_PORTFOLIO_PATTERN, "page_item section");
+  masked = masked.replace(ADDITIVE_PORTFOLIO_FEATURE_PATTERN, "with a page_item");
+
+  return masked;
+}
+
+export interface ExplicitProjectTypeHit {
+  readonly kind: ProjectContextKind;
+  readonly quote: string;
+}
+
+export function findExplicitProjectTypeHits(
+  rawText: string
+): ExplicitProjectTypeHit[] {
+  const cleaned = stripPageNameAndSectionMentions(rawText);
+  const hits: ExplicitProjectTypeHit[] = [];
+
+  for (const rule of CONTEXT_RULES) {
+    for (const pattern of rule.explicitPatterns) {
+      const m = pattern.exec(cleaned);
+      if (m?.[0]) {
+        hits.push({ kind: rule.kind, quote: m[0] });
+        break;
+      }
+    }
+  }
+
+  return hits;
+}
+
+function isConflictingExplicitSet(
+  hits: readonly ExplicitProjectTypeHit[],
+  cleanedText: string
+): boolean {
+  if (hits.length < 2) return false;
+  if (CONFLICT_BRIDGE_PATTERN.test(cleanedText)) return true;
+
+  const kinds = new Set(hits.map((h) => h.kind));
+  if (kinds.has("Headless API / Backend service")) return true;
+
+  // Allow non-conflicting companion mobile app + admin dashboard when no conflict cue exists,
+  // but flag competing web/product archetypes (e.g., e-commerce vs portfolio or business vs e-commerce).
+  if (
+    kinds.size === 2 &&
+    kinds.has("Mobile application") &&
+    kinds.has("Web application")
+  ) {
+    return false;
+  }
+
+  const mutuallyDistinctCount = Array.from(kinds).filter((k) =>
+    PRIMARY_WEBSITE_OR_APP_ARCHETYPES.has(k)
+  ).length;
+  return mutuallyDistinctCount >= 2;
+}
 
 /**
  * Classifies client request text deterministically into one of BriefReady's supported
- * project contexts while cross-checking optional Gemini category proposals conservatively.
+ * project contexts while prioritizing explicit project-type declarations over page lists
+ * and declining to invent a type when evidence is insufficient or genuinely conflicting.
  */
 export function recognizeProjectContext(
   rawText: string,
@@ -164,74 +301,115 @@ export function recognizeProjectContext(
     };
   }
 
-  for (const rule of CONTEXT_RULES) {
-    const matched: string[] = [];
-    for (const pattern of rule.patterns) {
-      const m = trimmed.match(pattern);
-      if (m?.[0]) {
-        matched.push(m[0]);
-      }
+  const cleaned = stripPageNameAndSectionMentions(trimmed);
+  const explicitHits = findExplicitProjectTypeHits(trimmed);
+
+  if (explicitHits.length === 1 && explicitHits[0]) {
+    const winner = explicitHits[0];
+    if (winner.kind === "Headless API / Backend service") {
+      const headlessOnly =
+        NEGATED_UI_HINT.test(trimmed) || !UI_SCREEN_SIGNAL.test(trimmed);
+      return {
+        projectType: winner.kind,
+        signalsMatched: [winner.quote],
+        hasUiSurface: !headlessOnly,
+        isNonProject: false,
+      };
     }
 
-    if (matched.length > 0) {
-      if (
-        rule.kind === "Business website" &&
-        matched.length === 1 &&
-        matched[0]?.toLowerCase() === "website"
-      ) {
-        // Let a more specific AI category like "Portfolio" or "E-commerce website" stand
-        // when the raw text only used the generic word "website".
-        const aiNorm = aiSuggestedCategory?.trim().toLowerCase() ?? "";
-        const canonicalFromAi = AI_CATEGORY_ALIASES[aiNorm];
-        if (canonicalFromAi && canonicalFromAi !== "Non-project or unclear message") {
-          return {
-            projectType: canonicalFromAi,
-            signalsMatched: matched,
-            hasUiSurface: canonicalFromAi !== "Headless API / Backend service",
-            isNonProject: false,
-          };
-        }
-      }
+    const ruleMeta = CONTEXT_RULES.find((r) => r.kind === winner.kind);
+    return {
+      projectType: winner.kind,
+      signalsMatched: [winner.quote],
+      hasUiSurface: ruleMeta?.hasUiSurface ?? true,
+      isNonProject: false,
+    };
+  }
 
-      if (rule.kind === "Headless API / Backend service") {
-        const headlessOnly =
-          NEGATED_UI_HINT.test(trimmed) || !UI_SCREEN_SIGNAL.test(trimmed);
-        return {
-          projectType: rule.kind,
-          signalsMatched: matched,
-          hasUiSurface: !headlessOnly,
-          isNonProject: false,
-        };
-      }
+  if (explicitHits.length >= 2) {
+    if (isConflictingExplicitSet(explicitHits, cleaned)) {
+      return {
+        projectType: "Unclear project type",
+        signalsMatched: explicitHits.map((h) => h.quote),
+        hasUiSurface: UI_SCREEN_SIGNAL.test(trimmed),
+        isNonProject: false,
+        hasConflictingTypes: true,
+      };
+    }
 
+    const primary = explicitHits[0]!;
+    return {
+      projectType: primary.kind,
+      signalsMatched: explicitHits.map((h) => h.quote),
+      hasUiSurface: true,
+      isNonProject: false,
+    };
+  }
+
+  // Tier 2: Unambiguous supporting feature signals (tested on cleanedText, never page-list "Portfolio")
+  for (const rule of CONTEXT_RULES) {
+    const matchedFeatures: string[] = [];
+    for (const pattern of rule.featurePatterns) {
+      const m = cleaned.match(pattern);
+      if (m?.[0]) {
+        matchedFeatures.push(m[0]);
+      }
+    }
+    if (matchedFeatures.length > 0) {
       return {
         projectType: rule.kind,
-        signalsMatched: matched,
+        signalsMatched: matchedFeatures,
         hasUiSurface: rule.hasUiSurface,
         isNonProject: false,
       };
     }
   }
 
+  // Tier 3: Never blindly inherit AI "Portfolio" if rawText had no non-page portfolio evidence,
+  // and never invent a specific Business/Web app classification when only generic website/feature hints exist.
   const aiKey = aiSuggestedCategory?.trim().toLowerCase() ?? "";
-  const canonical = AI_CATEGORY_ALIASES[aiKey];
-  if (canonical) {
-    return {
-      projectType: canonical,
-      signalsMatched: [],
-      hasUiSurface:
-        canonical !== "Headless API / Backend service" &&
-        canonical !== "Non-project or unclear message",
-      isNonProject: canonical === "Non-project or unclear message",
-    };
+  const canonicalAi = AI_CATEGORY_ALIASES[aiKey];
+  const hasExplicitGenericSite = /\b(?:\d+|five|three|four|six|ten)?-?\s*page\s+website\b|\bwebsite\b/i.test(
+    cleaned
+  );
+
+  if (
+    canonicalAi &&
+    canonicalAi !== "Non-project or unclear message" &&
+    canonicalAi !== "Unclear project type"
+  ) {
+    if (canonicalAi === "Portfolio" && !/\bportfolio\b|\bshowcase\b|\bpersonal\b/i.test(cleaned)) {
+      return {
+        projectType: "Unclear project type",
+        signalsMatched: [],
+        hasUiSurface: UI_SCREEN_SIGNAL.test(trimmed),
+        isNonProject: false,
+      };
+    }
+
+    if (
+      canonicalAi === "Business website" &&
+      !EXPLICIT_BUSINESS_CONTEXT_HINT.test(cleaned) &&
+      !hasExplicitGenericSite
+    ) {
+      return {
+        projectType: "Unclear project type",
+        signalsMatched: [],
+        hasUiSurface: UI_SCREEN_SIGNAL.test(trimmed),
+        isNonProject: false,
+      };
+    }
   }
 
   return {
     projectType: hasProjectSignal
-      ? "Web application"
+      ? "Unclear project type"
       : "Non-project or unclear message",
     signalsMatched: [],
-    hasUiSurface: hasProjectSignal,
+    hasUiSurface: hasProjectSignal && !NEGATED_UI_HINT.test(trimmed),
     isNonProject: !hasProjectSignal,
   };
 }
+
+const EXPLICIT_BUSINESS_CONTEXT_HINT =
+  /\b(?:business|company|corporate|agency|commercial|enterprise|firm|studio|clinic|restaurant)\b/i;

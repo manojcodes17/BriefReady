@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FileCheck2, Menu, X } from "lucide-react";
-import { motion, useReducedMotion, useScroll, useSpring } from "framer-motion";
+import { motion, useScroll, useSpring } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { useBriefStore } from "@/store/brief-store";
 
@@ -22,7 +22,6 @@ export function SiteHeader() {
   const [openForPathname, setOpenForPathname] = useState<string | null>(null);
   const mobileOpen = openForPathname === pathname;
   const mobileMenuId = useId();
-  const prefersReducedMotion = useReducedMotion();
   const hasAnalysis = useBriefStore((state) => Boolean(state.analysisResult));
   const isPreview = useBriefStore((state) => state.isPreviewFixture);
 
@@ -46,13 +45,15 @@ export function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/92 backdrop-blur-md">
-      {!prefersReducedMotion && (
+      <div
+        aria-hidden="true"
+        className="h-0.5 w-full overflow-hidden motion-reduce:hidden"
+      >
         <motion.div
-          aria-hidden="true"
           style={{ scaleX: smoothProgress }}
-          className="h-0.5 w-full origin-left bg-primary"
+          className="h-full w-full origin-left bg-primary"
         />
-      )}
+      </div>
 
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">

@@ -236,6 +236,17 @@ const CONTEXT_SPECIFIC_TEMPLATES: Partial<
       satisfiedPattern: /\b(sso|oauth|gdpr|soc2|tenant\s+isolation|encryption)\b/i,
     },
   ],
+  "Unclear project type": [
+    {
+      category: "project_type",
+      title: "Project type and primary platform category",
+      description:
+        "Request does not explicitly establish whether this is a business website, e-commerce store, personal portfolio, web app, or mobile application.",
+      rationale:
+        "Confirming the primary project type prevents wrong assumptions around architecture, hosting, and deliverables.",
+      topicKey: "project_type",
+    },
+  ],
 };
 
 function hasExistingTopicOrCategory(
@@ -270,6 +281,8 @@ function hasExistingTopicOrCategory(
         (itemText.includes("hosting") || itemText.includes("domain") || itemText.includes("infrastructure"))) ||
       (template.topicKey === "content" &&
         (itemText.includes("content") || itemText.includes("copy") || itemText.includes("media"))) ||
+      (template.topicKey === "project_type" &&
+        (item.category === "project_type" || itemText.includes("project type"))) ||
       (template.topicKey === "budget" &&
         (item.category === "budget" || itemText.includes("budget"))) ||
       (template.topicKey === "deadline" &&
@@ -298,6 +311,9 @@ function hasExistingTopicOrCategory(
     if (req.status === "missing") continue;
     const reqText = `${req.title} ${req.description}`.toLowerCase();
 
+    if (template.topicKey === "project_type" && req.category === "project_type") {
+      return true;
+    }
     if (template.topicKey === "budget" && req.category === "budget") return true;
     if (template.topicKey === "deadline" && req.category === "deadline") return true;
     if (

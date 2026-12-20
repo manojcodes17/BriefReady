@@ -158,6 +158,55 @@
   white-space: nowrap !important;
 }
 
+@keyframes brief-word-enter {
+  from {
+    opacity: 0.88;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes brief-reveal-enter {
+  from {
+    opacity: 0.92;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes brief-frame-enter {
+  from {
+    opacity: 0.96;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .headline-word-enter {
+    animation: brief-word-enter 0.32s cubic-bezier(0.22, 1, 0.36, 1)
+      var(--word-delay, 0ms) both;
+  }
+
+  .reveal-block-enter {
+    animation: brief-reveal-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1)
+      var(--reveal-delay, 0ms) both;
+  }
+
+  .workspace-frame-enter {
+    animation: brief-frame-enter 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
 /* Phase 11.5: Decorative conceptual workflow animations */
 .workflow-node-aura {
   opacity: 0.25;

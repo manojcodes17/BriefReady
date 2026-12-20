@@ -1,4 +1,5 @@
 import { findQuotationOccurrences } from "@/lib/evidence/quotations";
+import { findExplicitProjectTypeHits } from "@/lib/classification/project-context";
 import { extractLocalClause } from "@/lib/evidence/semantics";
 import type {
   ContradictionFlag,
@@ -259,6 +260,33 @@ function detectDeterministicContradictions(
       }
     }
     nMatch = nRegex.exec(rawText);
+  }
+
+  // 4. Conflicting explicit project type statements (e.g., "business website" vs "personal portfolio website" or "e-commerce store")
+  const typeHits = findExplicitProjectTypeHits(rawText);
+  const distinctTypeKinds = new Set(typeHits.map((h) => h.kind));
+  const isCompanionMobileAndWeb =
+    distinctTypeKinds.size === 2 &&
+    distinctTypeKinds.has("Mobile application") &&
+    distinctTypeKinds.has("Web application") &&
+    !/\b(?:instead(?:\s+of)?|actually|rather\s+than|not\s+a|not\s+an)\b/i.test(
+      rawText
+    );
+  if (distinctTypeKinds.size >= 2 && !isCompanionMobileAndWeb && typeHits[0] && typeHits[1]) {
+    const firstType = typeHits[0];
+    const secondType = typeHits.find((h) => h.kind !== firstType.kind);
+    if (secondType) {
+      const evA = findQuotationOccurrences(rawText, firstType.quote)[0];
+      const evB = findQuotationOccurrences(rawText, secondType.quote)[0];
+      if (evA && evB && !spansOverlap(evA, evB) && !alreadyCovered(evA, evB)) {
+        discovered.push({
+          summary: `Potential conflict: Competing project types (${firstType.kind} vs. ${secondType.kind})`,
+          explanation:
+            "The client request explicitly declares multiple conflicting project types; confirm the primary deliverable before locking scope.",
+          statements: [{ evidence: evA }, { evidence: evB }],
+        });
+      }
+    }
   }
 
   return discovered.map((item, idx) => ({

@@ -4,6 +4,7 @@ import {
   evaluatePotentialContradictions,
 } from "@/lib/ambiguity";
 import {
+  AI_CATEGORY_ALIASES,
   buildPhase6Readiness,
   buildPrioritizedClarificationQuestions,
   decomposeCompoundFunctionalCandidates,
@@ -11,6 +12,7 @@ import {
   detectContextMissingDecisions,
   recognizeProjectContext,
 } from "@/lib/classification";
+import type { ProjectContextKind } from "@/lib/classification";
 import {
   buildWhitespaceIndex,
   extractLocalClause,
@@ -300,6 +302,47 @@ export function mapGeminiExtractionToAnalysisResult(
     preliminaryRequirements
   );
 
+  // Ensure top-level projectType agrees with verified confirmed `project_type` evidence
+  // unless conflicting project types were flagged, and preserve explicit non-page evidence.
+  const hasTypeConflict =
+    context.hasConflictingTypes ||
+    contradictions.some((c) => /competing\s+project\s+types/i.test(c.summary));
+  let resolvedProjectType: ProjectContextKind = hasTypeConflict
+    ? "Unclear project type"
+    : context.projectType;
+
+  if (!hasTypeConflict) {
+    const confirmedTypeReqs = requirements.filter(
+      (req): req is ConfirmedRequirement =>
+        req.status === "confirmed" &&
+        req.verification.status === "verified" &&
+        req.category === "project_type"
+    );
+    if (confirmedTypeReqs.length === 1 && confirmedTypeReqs[0]) {
+      const reqTypeKey = confirmedTypeReqs[0].title.trim().toLowerCase();
+      const canonicalFromReq = AI_CATEGORY_ALIASES[reqTypeKey];
+      if (
+        canonicalFromReq &&
+        canonicalFromReq !== "Non-project or unclear message" &&
+        canonicalFromReq !== "Unclear project type"
+      ) {
+        const quoteText = confirmedTypeReqs[0].evidence[0].quote;
+        const quoteBasedContext = recognizeProjectContext(quoteText);
+        if (
+          quoteBasedContext.projectType !== "Non-project or unclear message" &&
+          quoteBasedContext.projectType !== "Unclear project type"
+        ) {
+          resolvedProjectType = quoteBasedContext.projectType;
+        }
+      }
+    }
+  }
+
+  const effectiveContext = {
+    ...context,
+    projectType: resolvedProjectType,
+  };
+
   const confirmedReqs = requirements.filter(
     (req): req is ConfirmedRequirement =>
       req.status === "confirmed" && req.verification.status === "verified"
@@ -308,7 +351,7 @@ export function mapGeminiExtractionToAnalysisResult(
   const missingReqs = requirements.filter((req) => req.status === "missing");
 
   const warnings: string[] = [
-    `Verification summary (${model} · ${context.projectType}): ${confirmedReqs.length} confirmed from verified client quotes, ${unclearReqs.length} requiring clarification or excluded, ${missingReqs.length} open decision prompt(s). Review supporting quotes before finalizing scope.`,
+    `Verification summary (${model} · ${effectiveContext.projectType}): ${confirmedReqs.length} confirmed from verified client quotes, ${unclearReqs.length} requiring clarification or excluded, ${missingReqs.length} open decision prompt(s). Review supporting quotes before finalizing scope.`,
   ];
 
   if (mergedCount > 0) {
@@ -336,11 +379,11 @@ export function mapGeminiExtractionToAnalysisResult(
     requirements,
     ambiguities,
     contradictions,
-    context.projectType
+    effectiveContext.projectType
   );
 
   const readiness = buildPhase6Readiness(
-    context,
+    effectiveContext,
     requirements,
     ambiguities,
     contradictions,
@@ -348,7 +391,7 @@ export function mapGeminiExtractionToAnalysisResult(
   );
 
   const { brief, deliverables } = generateDeterministicBriefAndDeliverables(
-    context.projectType,
+    effectiveContext.projectType,
     requirements,
     ambiguities,
     contradictions
@@ -358,7 +401,7 @@ export function mapGeminiExtractionToAnalysisResult(
     analysisId,
     createdAt,
     processingMode: "gemini",
-    projectType: context.projectType,
+    projectType: effectiveContext.projectType,
     request: {
       rawText,
       submittedAt: createdAt,

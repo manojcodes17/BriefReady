@@ -1,9 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { motion, useReducedMotion } from "framer-motion";
-
-const EASE_OUT_EXPO = [0.22, 1, 0.36, 1] as const;
+import type { CSSProperties, ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 interface AnimatedHeadlineProps {
   text: string;
@@ -13,47 +11,36 @@ interface AnimatedHeadlineProps {
 
 /**
  * Staggered word entrance for hero headings.
- * Starts visible (opacity >= 0.85) so essential text never stays invisible if motion is delayed.
+ * Renders identical server/client DOM and honors prefers-reduced-motion purely via CSS.
  */
 export function AnimatedHeadline({
   text,
   id,
   className,
 }: AnimatedHeadlineProps) {
-  const prefersReducedMotion = useReducedMotion();
   const words = text.split(" ");
-
-  if (prefersReducedMotion) {
-    return (
-      <h1 id={id} className={className}>
-        {text}
-      </h1>
-    );
-  }
 
   return (
     <h1 id={id} className={className}>
       {words.map((word, index) => (
-        <motion.span
+        <span
           key={`${word}-${index}`}
-          initial={{ opacity: 0.88, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: 0.32,
-            delay: Math.min(index * 0.045, 0.35),
-            ease: EASE_OUT_EXPO,
-          }}
-          className="inline-block mr-[0.26em] last:mr-0"
+          style={
+            {
+              "--word-delay": `${Math.min(index * 45, 350)}ms`,
+            } as CSSProperties
+          }
+          className="headline-word-enter mr-[0.26em] inline-block last:mr-0"
         >
           {word}
-        </motion.span>
+        </span>
       ))}
     </h1>
   );
 }
 
 /**
- * Scroll-triggered section entrance that stays visible at rest on reduced motion.
+ * Lightweight section reveal anchored cleanly in CSS so server and client HTML stay identical.
  */
 export function RevealBlock({
   children,
@@ -64,27 +51,22 @@ export function RevealBlock({
   className?: string;
   delay?: number;
 }) {
-  const prefersReducedMotion = useReducedMotion();
-
-  if (prefersReducedMotion) {
-    return <div className={className}>{children}</div>;
-  }
-
   return (
-    <motion.div
-      initial={{ opacity: 0.92, y: 12 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.28, delay, ease: EASE_OUT_EXPO }}
-      className={className}
+    <div
+      style={
+        delay > 0
+          ? ({ "--reveal-delay": `${Math.round(delay * 1000)}ms` } as CSSProperties)
+          : undefined
+      }
+      className={cn("reveal-block-enter", className)}
     >
       {children}
-    </motion.div>
+    </div>
   );
 }
 
 /**
- * Lightweight page entrance for workspace routes.
+ * Lightweight page entrance for workspace routes with zero hydration branching.
  */
 export function WorkspacePageFrame({
   children,
@@ -93,20 +75,7 @@ export function WorkspacePageFrame({
   children: ReactNode;
   className?: string;
 }) {
-  const prefersReducedMotion = useReducedMotion();
-
-  if (prefersReducedMotion) {
-    return <div className={className}>{children}</div>;
-  }
-
   return (
-    <motion.div
-      initial={{ opacity: 0.96, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-      className={className}
-    >
-      {children}
-    </motion.div>
+    <div className={cn("workspace-frame-enter", className)}>{children}</div>
   );
 }

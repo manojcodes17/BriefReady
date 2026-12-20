@@ -5,7 +5,10 @@ export {
   hasNamedPageInventory,
 } from "@/lib/classification/missing-decisions";
 export {
+  AI_CATEGORY_ALIASES,
+  findExplicitProjectTypeHits,
   recognizeProjectContext,
+  stripPageNameAndSectionMentions,
   type ProjectContextInfo,
   type ProjectContextKind,
 } from "@/lib/classification/project-context";
