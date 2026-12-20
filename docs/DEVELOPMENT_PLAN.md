@@ -1,0 +1,36 @@
+# BriefReady Development Plan
+
+## Phase Status Overview
+
+| Phase | Scope | Status | Dependencies |
+|---|---|---|---|
+| **Phase 1** | Project foundation, tokens, types, Zod schemas, Zustand store, page shells, `POST /api/analyze` validation + 501, testing & docs | **Completed and verified** | None |
+| **Phase 2** | Premium UI/UX implementation (landing page, split-screen workbench, editor, deliverables, questions, animations) | Pending approval | Phase 1 |
+| **Phase 3** | Official Google Gemini SDK integration, configurable model, timeout & error handling | Pending | Phase 1 |
+| **Phase 4** | Context-aware requirement extraction & candidate schema | Pending | Phase 3 |
+| **Phase 5** | Deterministic evidence verification, character offsets, semantic checks & highlighting | Pending | Phase 2, 4 |
+| **Phase 6** | Classification, ambiguity expression detection, contradiction detection | Pending | Phase 4, 5 |
+| **Phase 7** | Deterministic brief generator, editor, source labels, deliverables checklist | Pending | Phase 2, 6 |
+| **Phase 8** | Impact-prioritized clarification questions & client message builder | Pending | Phase 6 |
+| **Phase 9** | Readiness indicator & scope-lock workflow | Pending | Phase 6, 7 |
+| **Phase 10** | Responsive polish, accessibility audit, security hardening, rate-limiting strategy, performance | Pending | Phases 2–9 |
+| **Phase 11** | Full testing (`tsc`, ESLint, Vitest, Playwright, live Gemini smoke tests, build) | Pending | Phase 10 |
+| **Phase 12** | GitHub & Vercel deployment, incognito verification, submission docs | Pending | Phase 11 |
+
+## Phase 1 Acceptance Criteria
+
+- [x] Next.js App Router, React, strict TypeScript, Tailwind CSS v4, shadcn/ui, Lucide, and Framer Motion installed and configured.
+- [x] Dark-orange design system tokens (`#0A0A0A`, `#141414`, `#FF6B35`, `#F5F5F5`, `#A1A1AA`, `#27272A`) and Space Grotesk + Inter fonts configured.
+- [x] Modular directories matching architecture specification created.
+- [x] Core TypeScript interfaces and Zod v4 schemas implemented with strict missing-evidence invariants.
+- [x] Temporary in-memory Zustand store implemented without persistent storage.
+- [x] Basic page shells (`/`, `/review`, `/brief`, `/questions`) with safe missing-analysis handling.
+- [x] `POST /api/analyze` validates payloads with Zod and returns HTTP 501 `NOT_IMPLEMENTED`.
+- [x] `.env.example`, `.gitignore`, Vitest, Playwright, initial unit & E2E tests, and documentation created.
+- [x] All Phase 1 checks verified (`tsc`, ESLint, Vitest, `next build`, Playwright, and security audit).
+
+## Round 3 Roadmap (Reserved — Do Not Implement in Round 2)
+
+1. **Intelligent client clarification feedback loop** — Paste subsequent client replies, verify new evidence, and resolve pending brief items without restarting.
+2. **Requirement dependency analysis** — Map dependencies across requirements and explain cost, timeline, security, and feasibility impacts.
+3. **Scope change tracking** — Compare revised vs. original requirements across brief versions to detect scope creep.

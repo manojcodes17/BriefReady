@@ -1,0 +1,135 @@
+# BriefReady
+
+**Transform vague, unstructured client requests into structured, evidence-backed, and editable project briefs before development begins.**
+
+> Core Engineering Principle: **AI proposes. Code verifies. Humans approve.**
+
+Built for Round 2 of **CodeWarriors India 2026 National Hackathon** by **Manoj S K** (Team **HexaNexus**).
+
+---
+
+## Problem Statement
+
+Freelancers and software developers regularly receive unstructured, ambiguous client messages that omit critical decisions about features, deadlines, budgets, content ownership, hosting, and acceptance criteria. Starting engineering work on unclarified assumptions leads to scope creep, rework, missed deadlines, and disputes.
+
+## Proposed Solution
+
+BriefReady separates verified client evidence from ambiguity and unanswered decisions:
+
+1. **Client Request Intake** — Paste raw client messages with strict input validation and zero forced login.
+2. **Evidence-Backed Classification** — Separates **Confirmed**, **Unclear**, and **Missing** requirements while anchoring client-stated claims to exact supporting quotations and character offsets.
+3. **Deterministic Verification** — AI extraction candidates must pass Zod validation, exact/normalized quotation matching, and conservative negation/conditional checks.
+4. **Brief Readiness & Scope Lock** — Tracks 9 deterministic decision categories (e.g., `"6 of 9 decisions settled"`) and separates confirmed scope from user-proposed additions.
+5. **Editable Brief, Deliverables & Clarification Questions** — Lets developers refine drafts (with explicit source attribution), track deliverables generated strictly from confirmed requirements, and copy prioritized clarification questions.
+
+## Technology Stack
+
+- **Framework:** Next.js `16.5.3` (App Router, Turbopack, Cache Components), React `19.3.1`, TypeScript `^5` (strict mode + `noUncheckedIndexedAccess`)
+- **Styling & UI:** Tailwind CSS `4.3.3`, shadcn/ui (`radix-nova`, Radix UI `1.9.1`), Lucide React `1.94.0`, Framer Motion `15.0.3`
+- **Fonts:** Space Grotesk (headings) & Inter (body / tabular numbers) via `next/font/google`
+- **Validation & State:** Zod `4.6.7`, Zustand `5.1.0` (temporary in-memory state only)
+- **AI SDK:** Official Google Gemini SDK (`@google/genai` `3.12.0`, configurable server-side model; live integration scheduled for Phase 3)
+- **Testing:** Vitest `5.1.2`, Testing Library (`@testing-library/react` `16.3.3`), Playwright `1.66.1`, ESLint `^10`
+- **Deployment Target:** Vercel (no database, no authentication)
+
+## Architecture Overview
+
+```
+BriefReady/
+├── app/
+│   ├── page.tsx                 # Intake shell
+│   ├── review/page.tsx          # Evidence review shell
+│   ├── brief/page.tsx           # Project brief & deliverables shell
+│   ├── questions/page.tsx       # Clarification questions shell
+│   └── api/analyze/route.ts     # POST /api/analyze (Zod-validated, Phase 1 HTTP 501)
+├── components/                  # Modular UI, layout, shared, intake, and domain shells
+├── lib/                         # Validation, security config, readiness, and Phase 3-8 modules
+├── store/brief-store.ts         # Temporary in-memory Zustand store
+├── types/brief.ts               # Strongly typed contracts and discriminated unions
+├── tests/                       # Vitest unit tests, 10 mandatory scenario fixtures, Playwright E2E
+├── docs/                        # Architecture, development plan, and testing docs
+└── DESIGN.md                    # Design system tokens and guidelines
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for full pipeline, schema invariants, and security details.
+
+## Installation Instructions
+
+1. Clone the repository and enter the project directory.
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
+3. Copy `.env.example` to `.env.local` when configuring optional server-side AI settings:
+   ```bash
+   cp .env.example .env.local
+   ```
+
+## Environment Variable Setup
+
+All variables in `.env.example` are server-side only (never `NEXT_PUBLIC_*`):
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `GEMINI_API_KEY` | Server-side Google Gemini API credential (used in Phase 3+) | None |
+| `GEMINI_MODEL` | Configurable Gemini model ID | `gemini-2.5-flash` |
+| `BRIEFREADY_MAX_INPUT_CHARS` | Maximum allowed client request length | `8000` |
+| `BRIEFREADY_AI_TIMEOUT_MS` | Server-side Gemini call timeout (ms) | `25000` |
+
+## Development Commands
+
+```bash
+npm run dev        # Start local Next.js dev server
+npm run build      # Build production bundle
+npm run start      # Serve production build
+npm run typecheck  # Run strict TypeScript compiler check
+npm run lint       # Run ESLint checks
+```
+
+## Testing Commands
+
+```bash
+npm test           # Run Vitest unit tests
+npm run test:watch # Run Vitest in watch mode
+npm run test:e2e   # Run Playwright desktop & mobile E2E tests
+```
+
+## Deployment Instructions
+
+Deploy to Vercel with zero database or auth setup:
+
+1. Connect the repository to Vercel.
+2. Set `GEMINI_API_KEY` and `GEMINI_MODEL` in Vercel Environment Variables (server-side).
+3. Build command: `npm run build`.
+4. Verify live behavior over HTTPS without authentication.
+
+## Privacy and Security Considerations
+
+- **No permanent client request storage:** Active state resides in temporary Zustand memory; `localStorage` and `sessionStorage` are not used by default.
+- **Server-side credentials:** `GEMINI_API_KEY` is read strictly server-side via `getServerAiConfig()`.
+- **External AI disclosure:** Users are clearly informed near the intake textarea and footer that live AI analysis (when enabled) sends submitted text server-side to Google Gemini.
+- **Untrusted input handling:** Client text is treated strictly as untrusted data and validated against strict Zod schemas with a configurable 8,000-character cap.
+- **Rate-limiting note:** An in-memory rate limiter does not provide reliable distributed protection across serverless Vercel instances; distributed rate limiting / edge protection must be documented and addressed before public deployment (Phase 10).
+
+## Completed Features (Phase 1 — Project Foundation)
+
+- Next.js 16 App Router, React 19, strict TypeScript (`noUncheckedIndexedAccess`), Tailwind CSS v4, and shadcn/ui initialized.
+- Dark-orange design system (`#0A0A0A`, `#141414`, `#FF6B35`, `#F5F5F5`, `#A1A1AA`, `#27272A`), WCAG AA status tokens, and Space Grotesk + Inter fonts configured (`DESIGN.md` + `globals.css`).
+- Strongly typed interfaces (`types/brief.ts`), Zod v4 schemas (`lib/validation/schemas.ts`), and input validation (`lib/validation/input.ts`).
+- Temporary in-memory Zustand store (`store/brief-store.ts`) keeping manual edits separate from verified client evidence.
+- Basic navigable page shells (`/`, `/review`, `/brief`, `/questions`) with graceful missing-analysis handling.
+- `POST /api/analyze` request validation returning an honest HTTP 501 `NOT_IMPLEMENTED` response.
+- Vitest + Playwright configured with unit tests, 10 mandatory scenario fixtures, and E2E foundation tests.
+
+## Known Limitations
+
+- **Phase 1 Scope:** Live Gemini extraction, interactive split-screen evidence highlighting, full brief editor controls, deliverables export, and prioritization algorithms are not implemented yet (scheduled for Phases 2–9). `POST /api/analyze` returns HTTP `501` for valid payloads during Phase 1.
+- **Distributed Rate Limiting:** Production serverless rate limiting across Vercel instances is deferred to Phase 10 and documented as an architectural limitation until configured.
+
+## Planned Improvements
+
+- **Phases 2–12:** Full landing and workspace UI, Gemini structured extraction, deterministic character-offset verification, ambiguity/contradiction detection, deterministic brief & deliverables generator, prioritized client questions, readiness breakdown, accessibility/performance optimization, and Vercel deployment.
+- **Round 3 Roadmap:**
+  1. Intelligent client clarification feedback loop (paste follow-up replies and update existing briefs).
+  2. Requirement dependency analysis across scope, cost, timeline, and security.
+  3. Scope change tracking across brief revisions.
