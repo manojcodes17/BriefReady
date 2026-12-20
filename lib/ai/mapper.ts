@@ -4,8 +4,9 @@ import {
   evaluatePotentialContradictions,
 } from "@/lib/ambiguity";
 import {
-  buildPhase5Readiness,
+  buildPhase6Readiness,
   buildPrioritizedClarificationQuestions,
+  decomposeCompoundFunctionalCandidates,
   deduplicateRequirements,
   detectContextMissingDecisions,
   recognizeProjectContext,
@@ -329,7 +330,13 @@ export function mapGeminiExtractionToAnalysisResult(
   let ungroundedQuoteTotal = ungroundedAmbiguities + ungroundedConflicts;
   let downgradedCandidateCount = 0;
 
-  for (const candidate of extraction.candidateRequirements) {
+  const decomposedCandidates = decomposeCompoundFunctionalCandidates(
+    rawText,
+    extraction.candidateRequirements,
+    wsIndex
+  );
+
+  for (const candidate of decomposedCandidates) {
     const id = `req-${reqCounter}`;
     reqCounter += 1;
 
@@ -590,11 +597,12 @@ export function mapGeminiExtractionToAnalysisResult(
     context.projectType
   );
 
-  const readiness = buildPhase5Readiness(
+  const readiness = buildPhase6Readiness(
     context,
     requirements,
     ambiguities,
-    contradictions
+    contradictions,
+    rawText
   );
 
   const deliverables: Deliverable[] = confirmedReqs

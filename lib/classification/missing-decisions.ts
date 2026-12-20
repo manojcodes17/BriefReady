@@ -204,6 +204,17 @@ const CONTEXT_SPECIFIC_TEMPLATES: Partial<
       satisfiedPattern: /\b(next\.?js|react|node|postgres|supabase|mongodb|api)\b/i,
     },
   ],
+  "Headless API / Backend service": [
+    {
+      category: "technical",
+      title: "API endpoint schema and authentication strategy",
+      description:
+        "Endpoint specification, request/response contract, and client authentication method (JWT, OAuth, API keys) are unspecified.",
+      rationale: "Defines API surface, security boundary, and integration testing requirements.",
+      topicKey: "api_contract",
+      satisfiedPattern: /\b(openapi|swagger|graphql|jwt|oauth|api\s*key|bearer)\b/i,
+    },
+  ],
   "SaaS product": [
     {
       category: "functional",
@@ -327,32 +338,19 @@ const SPELLED_COUNTS: Record<string, number> = {
   twelve: 12,
 };
 
-const NAMED_PAGE_PATTERNS: readonly RegExp[] = [
-  /\bhome(?:\s+page)?\b/i,
-  /\blanding\s+page\b/i,
-  /\babout(?:\s+us)?(?:\s+page)?\b/i,
-  /\bservices?(?:\s+page)?\b/i,
-  /\bproducts?(?:\s+page)?\b/i,
-  /\bcatalog(?:ue)?(?:\s+page)?\b/i,
-  /\bshowcase(?:\s+page)?\b/i,
-  /\bpricing(?:\s+page)?\b/i,
-  /\bportfolio(?:\s+page)?\b/i,
-  /\bgallery(?:\s+page)?\b/i,
-  /\bcase\s+studies\b/i,
-  /\bblog(?:\s+page)?\b/i,
-  /\bfaq(?:\s+page)?\b/i,
-  /\btestimonials?(?:\s+page)?\b/i,
-  /\bcontact(?:\s+us)?(?:\s+page)?\b/i,
-  /\bteam(?:\s+page)?\b/i,
-  /\bcareers?(?:\s+page)?\b/i,
-  /\bdashboard\b/i,
-  /\bprivacy\b/i,
-  /\bterms\b/i,
-];
+const PAGE_LIST_ITEM_REGEX =
+  /\b(home|landing|about(?:\s+us)?|services?|products?|catalog(?:ue)?|showcase|pricing|portfolio|gallery|case\s+studies|blog|faq|testimonials?|contact(?:\s+us)?|team|careers|privacy|terms|dashboard|login|register)\b/gi;
+
+const EXPLICIT_PAGE_SUFFIX_REGEX =
+  /\b(home|landing|about(?:\s+us)?|services?|products?|catalog(?:ue)?|showcase|pricing|portfolio|gallery|case\s+studies|blog|faq|testimonials?|contact(?:\s+us)?|team|careers|privacy|terms|dashboard)\s+pages?\b/gi;
+
+const PAGE_ENUMERATION_CLAUSE_REGEX =
+  /(?:pages?(?:\s+or\s+screens)?|screens?)\s*(?::|—|-|\(|include|such\s+as|are)\s*([^.;!?\n]+)|([a-z][a-z\s/-]*(?:,\s*[a-z][a-z\s/-]+)+(?:\s*,?\s*and\s+[a-z][a-z\s/-]+)?)\s+pages?\b/gi;
 
 /**
  * Checks whether the client actually enumerated concrete individual page names
- * rather than supplying only an abstract page count such as "five pages".
+ * rather than supplying only an abstract page count such as "five pages" or
+ * naming functional widgets like a "contact form" or "pricing calculator".
  */
 export function hasNamedPageInventory(rawText: string): boolean {
   const countMatch = PAGE_COUNT_IN_TEXT_PATTERN.exec(rawText);
@@ -360,14 +358,40 @@ export function hasNamedPageInventory(rawText: string): boolean {
   const parsedCount = rawCountToken
     ? SPELLED_COUNTS[rawCountToken] ?? Number(rawCountToken)
     : undefined;
-
-  const matchedPages = NAMED_PAGE_PATTERNS.filter((re) => re.test(rawText)).length;
   const requiredMin =
     parsedCount && Number.isFinite(parsedCount) && parsedCount > 2
       ? Math.min(parsedCount, 4)
       : 2;
 
-  return matchedPages >= requiredMin;
+  const foundPageNames = new Set<string>();
+
+  // 1. Explicit "<name> page(s)" references (excluding functional phrases like "contact form")
+  const suffixRegex = new RegExp(EXPLICIT_PAGE_SUFFIX_REGEX.source, "gi");
+  let match: RegExpExecArray | null = suffixRegex.exec(rawText);
+  while (match !== null) {
+    if (match[1]) {
+      foundPageNames.add(match[1].toLowerCase().trim());
+    }
+    match = suffixRegex.exec(rawText);
+  }
+
+  // 2. Explicit page-list enumerations such as "five-page website (Home, About, Services, Portfolio, and Contact pages)"
+  const clauseRegex = new RegExp(PAGE_ENUMERATION_CLAUSE_REGEX.source, "gi");
+  let clauseMatch: RegExpExecArray | null = clauseRegex.exec(rawText);
+  while (clauseMatch !== null) {
+    const snippet = clauseMatch[1] ?? clauseMatch[2] ?? "";
+    const tokenRegex = new RegExp(PAGE_LIST_ITEM_REGEX.source, "gi");
+    let tokenHit: RegExpExecArray | null = tokenRegex.exec(snippet);
+    while (tokenHit !== null) {
+      if (tokenHit[1]) {
+        foundPageNames.add(tokenHit[1].toLowerCase().trim());
+      }
+      tokenHit = tokenRegex.exec(snippet);
+    }
+    clauseMatch = clauseRegex.exec(rawText);
+  }
+
+  return foundPageNames.size >= requiredMin;
 }
 
 function isOnlinePaymentsExplicitlyExcluded(

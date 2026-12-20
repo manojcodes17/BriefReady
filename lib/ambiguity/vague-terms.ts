@@ -110,7 +110,8 @@ const VAGUE_EXPRESSION_CATALOG: readonly VaguePatternDefinition[] = [
   },
   {
     term: "similar to another website",
-    pattern: /\b(?:similar\s+to|like)\s+(?:top\s+agency\s+sites|[a-z0-9.-]+\.[a-z]{2,}|other\s+(?:web)?sites?)\b/gi,
+    pattern:
+      /\b(?:similar\s+to\s+(?:another|other|existing|competitor|top)\s+(?:web)?sites?(?:\s+[a-z]+)?|similar\s+to\s+[a-z0-9.-]+\.[a-z]{2,}|(?:looks?|style|design)\s+(?:similar\s+to|like)\s+[a-z0-9.-]+(?:\.[a-z]{2,})?|similar\s+to\s+[a-z0-9][a-z0-9.-]{1,28})\b/gi,
     explanation:
       "Comparing to another website leaves open whether layout, exact features, or performance parity is requested.",
     suggestedQuestion:

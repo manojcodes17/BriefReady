@@ -1,3 +1,4 @@
+import { hasNamedPageInventory } from "@/lib/classification/missing-decisions";
 import type { ProjectContextInfo } from "@/lib/classification/project-context";
 import { computeReadinessScore, READINESS_CATEGORIES } from "@/lib/readiness/categories";
 import type {
@@ -79,15 +80,16 @@ function isRelevantAmbiguityForCategory(
 
 /**
  * Computes BriefReady's deterministic 9-category readiness score using verified
- * Phase 5 requirements. A category transitions to `settled` ONLY when it holds at least
- * one verified confirmed commitment AND zero unresolved gaps, open unclear/rejected
- * claims, category ambiguities, or conflicts.
+ * requirements. A category transitions to `settled` ONLY when it holds at least one
+ * verified confirmed commitment, complete category details (e.g., named pages when page
+ * count is specified), and zero open unclear/rejected/missing gaps, ambiguities, or conflicts.
  */
 export function buildPhase5Readiness(
   context: ProjectContextInfo,
   requirements: readonly Requirement[],
   ambiguities: readonly AmbiguityFlag[],
-  contradictions: readonly ContradictionFlag[]
+  contradictions: readonly ContradictionFlag[],
+  rawText?: string
 ): ReadinessScore {
   const states: ReadinessCategoryState[] = READINESS_CATEGORIES.map((def) => {
     if (
@@ -121,7 +123,18 @@ export function buildPhase5Readiness(
     const missingSignals = matchingReqs.filter((r) => r.status === "missing");
 
     const hasConflict = contradictions.some((c) => {
-      if (def.id === "deadline") return true;
+      const conflictText = `${c.summary} ${c.explanation}`;
+      if (
+        def.id === "deadline" &&
+        /\b(?:deadline|timeline|delivery|days?|weeks?|months?|schedule)\b/i.test(
+          conflictText
+        )
+      ) {
+        return true;
+      }
+      if (def.id === "budget" && /\bbudget\b/i.test(conflictText)) {
+        return true;
+      }
       return c.statements.some((st) =>
         matchingReqs.some(
           (req) =>
@@ -164,6 +177,29 @@ export function buildPhase5Readiness(
       missingSignals.length === 0 &&
       categoryAmbiguities.length === 0
     ) {
+      if (def.id === "pages_screens") {
+        const combinedPagesText = `${rawText ?? ""} ${confirmedSignals
+          .map(
+            (s) =>
+              `${s.title} ${s.description} ${s.status !== "missing" ? s.evidence.map((e) => e.quote).join(" ") : ""}`
+          )
+          .join(" ")}`;
+        const countPattern =
+          /\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[-\s]+(?:core\s+|main\s+|web\s*)?(?:pages?|screens?)\b/i;
+        if (
+          countPattern.test(combinedPagesText) &&
+          !hasNamedPageInventory(combinedPagesText)
+        ) {
+          return {
+            category: def.id,
+            label: def.label,
+            status: "unresolved",
+            reason:
+              "Page count is confirmed, while individual page names and layout details still require clarification before Pages or screens is settled.",
+          };
+        }
+      }
+
       return {
         category: def.id,
         label: def.label,
@@ -230,5 +266,6 @@ export function buildPhase5Readiness(
   return computeReadinessScore(states);
 }
 
-/** Backwards-compatible alias preserved for Phase 4 unit tests. */
+/** Backwards-compatible aliases across development phases. */
 export const buildPhase4Readiness = buildPhase5Readiness;
+export const buildPhase6Readiness = buildPhase5Readiness;

@@ -746,4 +746,169 @@ test.describe("Phase 3 live intake workflow (mocked /api/analyze integration)", 
       page.getByRole("checkbox", { name: /Online payments/i })
     ).toHaveCount(0);
   });
+
+  test("splits independently implementable capabilities into separate deliverable checkboxes and keeps count-only Pages or screens unresolved", async ({
+    page,
+  }) => {
+    const requestText =
+      "The website must have five pages with customer login and order tracking. Budget is ₹50,000.";
+    const checkedAt = "2026-12-20T16:10:00.000Z";
+    const sPages = requestText.indexOf("five pages");
+    const sLogin = requestText.indexOf("customer login");
+    const sTrack = requestText.indexOf("order tracking");
+
+    const base = createMockedGeminiApiResult(requestText);
+    const phase6Result = {
+      ...base,
+      requirements: [
+        {
+          id: "req-pages",
+          category: "pages_screens",
+          title: "Five pages",
+          description: "The website must have five pages.",
+          status: "confirmed",
+          sourceType: "client_stated",
+          humanReviewStatus: "pending_review",
+          evidence: [
+            {
+              quote: "five pages",
+              startOffset: sPages,
+              endOffset: sPages + "five pages".length,
+              matchType: "exact",
+              occurrenceIndex: 0,
+            },
+          ],
+          verification: { status: "verified", checkedAt },
+        },
+        {
+          id: "req-login",
+          category: "functional",
+          title: "Customer login",
+          description: "Provide customer login functionality.",
+          status: "confirmed",
+          sourceType: "client_stated",
+          humanReviewStatus: "pending_review",
+          evidence: [
+            {
+              quote: "customer login",
+              startOffset: sLogin,
+              endOffset: sLogin + "customer login".length,
+              matchType: "exact",
+              occurrenceIndex: 0,
+            },
+          ],
+          verification: { status: "verified", checkedAt },
+        },
+        {
+          id: "req-track",
+          category: "functional",
+          title: "Order tracking",
+          description: "Provide order tracking functionality.",
+          status: "confirmed",
+          sourceType: "client_stated",
+          humanReviewStatus: "pending_review",
+          evidence: [
+            {
+              quote: "order tracking",
+              startOffset: sTrack,
+              endOffset: sTrack + "order tracking".length,
+              matchType: "exact",
+              occurrenceIndex: 0,
+            },
+          ],
+          verification: { status: "verified", checkedAt },
+        },
+        {
+          id: "req-page-names",
+          category: "pages_screens",
+          title: "Clarify: Specific names and purpose of each page?",
+          description:
+            "Open clarification question — Page count is stated, but individual page names are omitted.",
+          status: "missing",
+          sourceType: "ai_suggested",
+          humanReviewStatus: "pending_review",
+          clarificationReason: "Confirm exact page names before design.",
+        },
+      ],
+      readiness: {
+        ...base.readiness,
+        settledCount: 2,
+        applicableTotal: 9,
+        summaryLabel: "2 of 9 decisions settled",
+        categories: base.readiness.categories.map((cat) => {
+          if (cat.category === "pages_screens") {
+            return {
+              ...cat,
+              status: "unresolved",
+              reason:
+                "Page count is confirmed, while individual page names remain unresolved.",
+            };
+          }
+          if (cat.category === "functional_features" || cat.category === "budget") {
+            return {
+              ...cat,
+              status: "settled",
+              reason: "Verified commitments settled.",
+            };
+          }
+          return cat;
+        }),
+      },
+      deliverables: [
+        {
+          id: "del-1",
+          title: "Five pages",
+          description: "The website must have five pages.",
+          supportingRequirementId: "req-pages",
+          supportingQuote: "five pages",
+          sourceType: "client_stated",
+          completed: false,
+        },
+        {
+          id: "del-2",
+          title: "Customer login",
+          description: "Provide customer login functionality.",
+          supportingRequirementId: "req-login",
+          supportingQuote: "customer login",
+          sourceType: "client_stated",
+          completed: false,
+        },
+        {
+          id: "del-3",
+          title: "Order tracking",
+          description: "Provide order tracking functionality.",
+          supportingRequirementId: "req-track",
+          supportingQuote: "order tracking",
+          sourceType: "client_stated",
+          completed: false,
+        },
+      ],
+    };
+
+    await page.route("**/api/analyze", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ result: phase6Result }),
+      });
+    });
+
+    await page.goto("/");
+    await page.getByLabel("Client project request").fill(requestText);
+    await page.getByRole("button", { name: "Analyze Brief" }).click();
+    await expect(page).toHaveURL(/\/review$/);
+
+    await page.getByRole("button", { name: /Show 9-category breakdown/i }).click();
+    await expect(
+      page.getByText(/Page count is confirmed, while individual page names remain unresolved/i)
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: "Open Project Brief" }).click();
+    await expect(page).toHaveURL(/\/brief$/);
+    await expect(page.getByText("0 of 3 completed")).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /Customer login/i })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: /Order tracking/i })).toBeVisible();
+    await page.getByRole("checkbox", { name: /Customer login/i }).click();
+    await expect(page.getByText("1 of 3 completed")).toBeVisible();
+  });
 });

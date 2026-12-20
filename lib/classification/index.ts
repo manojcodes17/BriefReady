@@ -1,4 +1,5 @@
 export { deduplicateRequirements } from "@/lib/classification/dedupe";
+export { decomposeCompoundFunctionalCandidates } from "@/lib/classification/feature-splitter";
 export {
   detectContextMissingDecisions,
   hasNamedPageInventory,
@@ -12,4 +13,5 @@ export { buildPrioritizedClarificationQuestions } from "@/lib/classification/que
 export {
   buildPhase4Readiness,
   buildPhase5Readiness,
+  buildPhase6Readiness,
 } from "@/lib/classification/readiness";
