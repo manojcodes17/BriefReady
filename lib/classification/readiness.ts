@@ -39,12 +39,51 @@ function matchesReadinessCategory(
   }
 }
 
+function isRelevantAmbiguityForCategory(
+  readinessId: ReadinessCategoryId,
+  amb: AmbiguityFlag,
+  matchingReqs: readonly Requirement[]
+): boolean {
+  const overlapsReq = matchingReqs.some(
+    (req) =>
+      req.status !== "missing" &&
+      req.evidence.some(
+        (ev) =>
+          ev.startOffset < amb.evidence.endOffset &&
+          ev.endOffset > amb.evidence.startOffset
+      )
+  );
+  if (overlapsReq) return true;
+
+  const term = amb.term.toLowerCase();
+  if (readinessId === "design_style") {
+    return /\b(?:modern|clean|simple|minimal|minimalist|professional|sleek|intuitive|high-quality|similar|aesthetic)\b/i.test(
+      term
+    );
+  }
+  if (readinessId === "functional_features") {
+    return /\b(?:fast|quick|secure|safe|scalable|reliable|robust|responsive|user-friendly|easy-to-use|high-performance|blazing|intuitive|seo-ready)\b/i.test(
+      term
+    );
+  }
+  if (readinessId === "deadline") {
+    return /\b(?:asap|soon|urgent|immediately|rapid)\b/i.test(term);
+  }
+  if (readinessId === "budget") {
+    return /\b(?:affordable|cheap|reasonable|cost-effective|budget-friendly|low-cost)\b/i.test(
+      term
+    );
+  }
+  return false;
+}
+
 /**
- * Integrates extracted Phase 4 signals with BriefReady's deterministic 9-category
- * readiness indicator. Unverified Phase 4 AI candidates never mark categories `settled`
- * ahead of Phase 5 evidence verification, while genuinely non-UI services adjust cleanly.
+ * Computes BriefReady's deterministic 9-category readiness score using verified
+ * Phase 5 requirements. A category transitions to `settled` ONLY when it holds at least
+ * one verified confirmed commitment AND zero unresolved gaps, open unclear/rejected
+ * claims, category ambiguities, or conflicts.
  */
-export function buildPhase4Readiness(
+export function buildPhase5Readiness(
   context: ProjectContextInfo,
   requirements: readonly Requirement[],
   ambiguities: readonly AmbiguityFlag[],
@@ -68,49 +107,100 @@ export function buildPhase4Readiness(
     const matchingReqs = requirements.filter((req) =>
       matchesReadinessCategory(def.id, req)
     );
-    const unclearSignals = matchingReqs.filter((r) => r.status === "unclear");
+    const confirmedSignals = matchingReqs.filter(
+      (r) => r.status === "confirmed" && r.verification.status === "verified"
+    );
+    const openUnclearSignals = matchingReqs.filter(
+      (r) =>
+        r.status === "unclear" &&
+        !(
+          r.title.startsWith("Explicit exclusion:") &&
+          r.verification.status === "verified"
+        )
+    );
     const missingSignals = matchingReqs.filter((r) => r.status === "missing");
 
-    if (def.id === "deadline" && contradictions.length > 0) {
+    const hasConflict = contradictions.some((c) => {
+      if (def.id === "deadline") return true;
+      return c.statements.some((st) =>
+        matchingReqs.some(
+          (req) =>
+            req.status !== "missing" &&
+            req.evidence.some(
+              (ev) =>
+                ev.startOffset < st.evidence.endOffset &&
+                ev.endOffset > st.evidence.startOffset
+            )
+        )
+      );
+    });
+
+    if (hasConflict) {
       return {
         category: def.id,
         label: def.label,
         status: "unresolved",
         reason:
-          "Potential timeline conflict detected between quoted statements — requires client confirmation.",
+          "Potential conflict detected between quoted statements — requires client clarification before settling.",
+      };
+    }
+
+    const categoryAmbiguities = ambiguities.filter((amb) =>
+      isRelevantAmbiguityForCategory(def.id, amb, matchingReqs)
+    );
+
+    if (categoryAmbiguities.length > 0 && confirmedSignals.length === 0) {
+      return {
+        category: def.id,
+        label: def.label,
+        status: "unresolved",
+        reason: `Unresolved subjective wording (${categoryAmbiguities.map((a) => `"${a.term}"`).join(", ")}) requires clarification before settling.`,
       };
     }
 
     if (
-      def.id === "design_style" &&
-      ambiguities.some((a) =>
-        /modern|clean|simple|minimal|professional|similar/i.test(a.term)
-      )
+      confirmedSignals.length > 0 &&
+      openUnclearSignals.length === 0 &&
+      missingSignals.length === 0 &&
+      categoryAmbiguities.length === 0
+    ) {
+      return {
+        category: def.id,
+        label: def.label,
+        status: "settled",
+        reason: `${confirmedSignals.length} verified client commitment(s) passed quote and semantic verification with zero open gaps.`,
+      };
+    }
+
+    if (
+      confirmedSignals.length > 0 &&
+      (openUnclearSignals.length > 0 ||
+        missingSignals.length > 0 ||
+        categoryAmbiguities.length > 0)
     ) {
       return {
         category: def.id,
         label: def.label,
         status: "unresolved",
-        reason:
-          "Subjective design expression flagged — request concrete visual references.",
+        reason: `${confirmedSignals.length} verified commitment(s) present, but ${openUnclearSignals.length + missingSignals.length + categoryAmbiguities.length} open question(s) or ambiguities remain in this category.`,
       };
     }
 
-    if (unclearSignals.length > 0 && missingSignals.length === 0) {
+    if (openUnclearSignals.length > 0 && missingSignals.length === 0) {
       return {
         category: def.id,
         label: def.label,
         status: "unresolved",
-        reason: `${unclearSignals.length} client-quoted candidate(s) extracted — awaiting Phase 5 evidence verification and confirmation.`,
+        reason: `${openUnclearSignals.length} client-quoted statement(s) held Unclear (conditional, subjective, or rejected claim) awaiting client confirmation.`,
       };
     }
 
-    if (unclearSignals.length > 0 && missingSignals.length > 0) {
+    if (openUnclearSignals.length > 0 && missingSignals.length > 0) {
       return {
         category: def.id,
         label: def.label,
         status: "unresolved",
-        reason: `Candidate scope partially stated alongside ${missingSignals.length} open decision(s).`,
+        reason: `Partial unclear statements alongside ${missingSignals.length} open decision prompt(s).`,
       };
     }
 
@@ -135,3 +225,6 @@ export function buildPhase4Readiness(
 
   return computeReadinessScore(states);
 }
+
+/** Backwards-compatible alias preserved for Phase 4 unit tests. */
+export const buildPhase4Readiness = buildPhase5Readiness;

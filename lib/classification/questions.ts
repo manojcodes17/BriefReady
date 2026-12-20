@@ -54,9 +54,39 @@ function normalizeTokens(text: string): Set<string> {
   );
 }
 
-function inferQuestionTopicBucket(questionText: string): string | null {
+function inferQuestionTopicBucket(
+  questionText: string,
+  category?: RequirementCategory
+): string | null {
   const lower = questionText.toLowerCase();
-  if (/\b(budget|cost|price|pricing|fee|ceiling|afford)\b/.test(lower)) return "budget";
+  if (/\b(hosting|domain|cloud\s+provider|infrastructure|deployment\s+access)\b/.test(lower)) {
+    return "hosting";
+  }
+  if (
+    /\b(copy|copywriting|photography|images|product\s+data|product\s+details|text\s+content|content\s+writing|written\s+content|media|content\s+creation|supply\s+all\s+text)\b/.test(
+      lower
+    )
+  ) {
+    return "content";
+  }
+  if (/\b(app\s+store|play\s+store|apple\s+developer|google\s+play\s+console)\b/.test(lower)) {
+    return "app_store";
+  }
+  if (/\b(payment|payments|gateway|checkout|stripe|razorpay|upi)\b/.test(lower)) {
+    return "payments";
+  }
+  if (/\b(acceptance|sign-?off|definition\s+of\s+done)\b/.test(lower)) return "acceptance";
+  if (/\b(revisions?|feedback\s+rounds?)\b/.test(lower)) return "revisions";
+  if (
+    /\b(design\s+(?:preferences?|direction|style|assets|system|expectations?)|brand(?:ing)?\s+(?:guidelines?|assets|kit|expectations?)|logo|visual\s+(?:design|identity|references?|examples?))\b/.test(
+      lower
+    )
+  ) {
+    return "design";
+  }
+  if (/\b(pages?\s+and\s+screens|specific\s+pages|specific\s+five\s+pages|besides\s+the)\b/.test(lower)) {
+    return "pages_screens";
+  }
   if (
     /\b(launch\s+date|delivery\s+date|deadline|target\s+date|milestone\s+delivery|timeline|mean\s+by\s+['"]?asap)\b/.test(
       lower
@@ -65,34 +95,30 @@ function inferQuestionTopicBucket(questionText: string): string | null {
   ) {
     return "deadline";
   }
-  if (/\b(app\s+store|play\s+store|apple\s+developer|google\s+play\s+console)\b/.test(lower)) {
-    return "app_store";
-  }
-  if (/\b(hosting|domain|cloud\s+provider|infrastructure)\b/.test(lower)) return "hosting";
-  if (/\b(payment|payments|gateway|checkout|stripe|razorpay|upi)\b/.test(lower)) {
-    return "payments";
-  }
-  if (/\b(copy|photography|images|product\s+data|media|content\s+creation)\b/.test(lower)) {
-    return "content";
-  }
-  if (/\b(acceptance|sign-?off|definition\s+of\s+done)\b/.test(lower)) return "acceptance";
-  if (/\b(revisions?|feedback\s+rounds?)\b/.test(lower)) return "revisions";
-  if (/\b(pages?\s+and\s+screens|specific\s+pages|besides\s+the)\b/.test(lower)) {
-    return "pages_screens";
-  }
+  if (/\b(budget|cost|price|pricing|fee|ceiling|afford)\b/.test(lower)) return "budget";
+
+  if (category === "hosting_deployment") return "hosting";
+  if (category === "content_ownership") return "content";
+  if (category === "design") return "design";
+  if (category === "acceptance_criteria") return "acceptance";
+  if (category === "revisions") return "revisions";
   return null;
 }
 
 function isDuplicateQuestion(
   existing: readonly RawAiClarificationQuestionCandidate[],
-  candidateQuestion: string
+  candidate: RawAiClarificationQuestionCandidate
 ): boolean {
-  const candidateBucket = inferQuestionTopicBucket(candidateQuestion);
+  const candidateBucket = inferQuestionTopicBucket(
+    candidate.question,
+    candidate.category
+  );
   return existing.some((item) => {
-    if (candidateBucket && inferQuestionTopicBucket(item.question) === candidateBucket) {
+    const itemBucket = inferQuestionTopicBucket(item.question, item.category);
+    if (candidateBucket && itemBucket === candidateBucket) {
       return true;
     }
-    return isSimilarQuestion(item.question, candidateQuestion);
+    return isSimilarQuestion(item.question, candidate.question);
   });
 }
 
@@ -137,13 +163,65 @@ function defaultPriorityForCategory(category: RequirementCategory): {
   }
 }
 
+const OPTIONAL_OR_FUTURE_QUESTION_PATTERN =
+  /\b(?:optional(?:ly)?|nice[- ]to[- ]have|future\s+(?:phase|release|version|enhancement|addition|roadmap)|later\s+(?:phase|release)|phase\s*[2-9]|post-?launch|if\s+(?:the\s+)?budget\s+permits|if\s+budget\s+allows|wishlist|stretch\s+goal|conditional(?:ly)?)\b/i;
+
+function normalizePriorityForCandidate(
+  candidate: RawAiClarificationQuestionCandidate,
+  requirements: readonly Requirement[]
+): RawAiClarificationQuestionCandidate {
+  const combined = `${candidate.question} ${candidate.rationale}`;
+  const isConflictOrBlocker = /\b(?:conflict|contradict|blocked?|deadline\s+date|budget\s+ceiling)\b/i.test(
+    combined
+  );
+  if (isConflictOrBlocker) {
+    return candidate;
+  }
+
+  const candidateTokens = normalizeTokens(combined);
+  const matchesConditionalReq = requirements.some((req) => {
+    if (!req.title.startsWith("Conditional:")) return false;
+    const reqTokens = normalizeTokens(`${req.title} ${req.description}`);
+    for (const token of candidateTokens) {
+      if (reqTokens.has(token)) return true;
+    }
+    return false;
+  });
+
+  if (OPTIONAL_OR_FUTURE_QUESTION_PATTERN.test(combined) || matchesConditionalReq) {
+    const cappedPriority: QuestionPriority =
+      candidate.impactArea === "cost" || /\b(?:budget|cost|pric(?:e|ing))\b/i.test(combined)
+        ? candidate.priority === "low"
+          ? "low"
+          : "medium"
+        : "low";
+
+    return {
+      ...candidate,
+      priority: cappedPriority,
+    };
+  }
+
+  return candidate;
+}
+
 function questionForMissingRequirement(req: Requirement): RawAiClarificationQuestionCandidate | null {
   if (req.status !== "missing") return null;
 
   const defaults = defaultPriorityForCategory(req.category);
-  const lowerTitle = req.title.toLowerCase();
+  const cleanedSubject = req.title
+    .replace(/^(?:clarify|open\s+question|confirm|question)\s*:\s*/i, "")
+    .replace(/\?+$/, "")
+    .trim();
+  const lowerTitle = cleanedSubject.toLowerCase();
 
-  let question = `Could you clarify ${req.title.toLowerCase()}?`;
+  let question = /^(?:which|what|who|how|will|should|are|do|does|whether)\b/i.test(
+    cleanedSubject
+  )
+    ? `${cleanedSubject.charAt(0).toUpperCase()}${cleanedSubject.slice(1)}?`
+    : `Could you clarify ${lowerTitle}?`;
+  let priority: QuestionPriority = defaults.priority;
+
   if (lowerTitle.includes("budget")) {
     question = "What budget range or commercial ceiling is allocated for this project?";
   } else if (lowerTitle.includes("deadline") || req.category === "deadline") {
@@ -165,10 +243,14 @@ function questionForMissingRequirement(req: Requirement): RawAiClarificationQues
       "Are online card/UPI payments required in this release, or will orders be handled offline/by inquiry?";
   } else if (lowerTitle.includes("platform")) {
     question = "Which target platforms (iOS, Android, or cross-platform) are required at launch?";
+  } else if (
+    OPTIONAL_OR_FUTURE_QUESTION_PATTERN.test(`${req.title} ${req.description}`)
+  ) {
+    priority = defaults.impactArea === "cost" ? "medium" : "low";
   }
 
   return {
-    priority: defaults.priority,
+    priority,
     impactArea: defaults.impactArea,
     category: req.category,
     question,
@@ -250,8 +332,12 @@ export function buildPrioritizedClarificationQuestions(
       `${req.title} ${req.description}`.toLowerCase().includes("payment")
   );
 
+  const normalizedPool = pool.map((candidate) =>
+    normalizePriorityForCandidate(candidate, requirements)
+  );
+
   const unique: RawAiClarificationQuestionCandidate[] = [];
-  const sortedPool = [...pool].sort(
+  const sortedPool = [...normalizedPool].sort(
     (a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
   );
 
@@ -264,7 +350,7 @@ export function buildPrioritizedClarificationQuestions(
     ) {
       continue;
     }
-    if (!isDuplicateQuestion(unique, cleaned)) {
+    if (!isDuplicateQuestion(unique, { ...candidate, question: cleaned })) {
       unique.push({ ...candidate, question: cleaned });
     }
   }

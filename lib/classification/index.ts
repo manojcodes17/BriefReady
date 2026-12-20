@@ -6,4 +6,7 @@ export {
   type ProjectContextKind,
 } from "@/lib/classification/project-context";
 export { buildPrioritizedClarificationQuestions } from "@/lib/classification/questions";
-export { buildPhase4Readiness } from "@/lib/classification/readiness";
+export {
+  buildPhase4Readiness,
+  buildPhase5Readiness,
+} from "@/lib/classification/readiness";

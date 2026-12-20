@@ -1,5 +1,15 @@
-/**
- * Deterministic quotation matching, whitespace normalization, character-offset mapping,
- * and conservative semantic verification. Scheduled for Phase 5.
- */
-export {};
+export {
+  buildWhitespaceIndex,
+  findQuotationOccurrences,
+  resolveEvidenceQuotes,
+  type WhitespaceIndex,
+} from "@/lib/evidence/quotations";
+export {
+  extractLocalClause,
+  verifyCandidateSemantics,
+  type SemanticVerificationOutcome,
+} from "@/lib/evidence/semantics";
+export {
+  verifyCandidateRequirement,
+  type VerifiedRequirementResult,
+} from "@/lib/evidence/verifier";

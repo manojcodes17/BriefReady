@@ -268,7 +268,7 @@ describe("POST /api/analyze (Phase 3 mocked SDK & server validation)", () => {
     expect(body.error.code).toBe("INVALID_AI_RESPONSE");
   });
 
-  it("returns HTTP 200 with schema-valid unverified candidates (mocked SDK) and zero confirmed deliverables", async () => {
+  it("returns HTTP 200 with deterministically verified confirmed scope and separates missing hosting gaps (mocked SDK)", async () => {
     process.env.GEMINI_API_KEY = "super-secret-live-mock-key";
     process.env.GEMINI_MODEL = "gemini-3.5-flash-lite";
     generateContentMock.mockResolvedValueOnce({
@@ -292,12 +292,18 @@ describe("POST /api/analyze (Phase 3 mocked SDK & server validation)", () => {
     expect(body.meta.processingMode).toBe("gemini");
     expect(body.meta.configuredModel).toBe("gemini-3.5-flash-lite");
     expect(body.result.request.rawText).toBe(inputText);
+    expect(body.result.deliverables).toHaveLength(1);
+    expect(body.result.deliverables[0].title).toBe(
+      "Five-page website with contact form"
+    );
+    expect(body.result.brief.scopeOfWork.confirmedScope).toHaveLength(1);
+    expect(body.result.brief.budget.sourceType).toBe("client_stated");
+    expect(body.result.brief.budget.value).toContain("₹25,000");
     expect(
-      body.result.requirements.every(
-        (r: { status: string }) => r.status !== "confirmed"
+      body.result.requirements.some(
+        (r: { status: string; category: string }) =>
+          r.status === "missing" && r.category === "hosting_deployment"
       )
     ).toBe(true);
-    expect(body.result.deliverables).toHaveLength(0);
-    expect(body.result.brief.scopeOfWork.confirmedScope).toHaveLength(0);
   });
 });

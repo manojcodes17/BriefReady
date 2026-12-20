@@ -490,8 +490,16 @@ describe("Phase 4 context-aware classification, ambiguity, conflicts & deduplica
     expect(
       result.ambiguities.map((a) => a.term.toLowerCase())
     ).toEqual(["modern", "user-friendly", "fast", "secure"]);
-    expect(result.brief.scopeOfWork.confirmedScope).toHaveLength(0);
-    expect(result.deliverables).toHaveLength(0);
+    expect(result.brief.scopeOfWork.confirmedScope.map((i) => i.text)).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("User registration"),
+        expect.stringContaining("Admin analytics dashboard"),
+      ])
+    );
+    expect(result.deliverables.map((d) => d.title)).toEqual([
+      "User registration",
+      "Admin analytics dashboard",
+    ]);
     expect(
       result.requirements.some((r) => r.title === "Conditional: Single sign-on (SSO)")
     ).toBe(true);

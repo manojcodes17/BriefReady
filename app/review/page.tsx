@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, FilterX, Info } from "lucide-react";
 import { WorkspacePageFrame } from "@/components/animations/MotionPrimitives";
@@ -19,6 +19,7 @@ import type { EvidenceQuote, RequirementStatus } from "@/types/brief";
 
 export default function ReviewPage() {
   const categorySelectId = useId();
+  const originalSectionRef = useRef<HTMLDivElement>(null);
   const [mobileTab, setMobileTab] = useState<"requirements" | "original">(
     "requirements"
   );
@@ -86,12 +87,28 @@ export default function ReviewPage() {
     );
   }, [selectedRequirement, selectedEvidence]);
 
+  function scrollMobileSourceIntoView() {
+    if (typeof window === "undefined") return;
+    if (!window.matchMedia("(max-width: 1023px)").matches) return;
+
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    window.requestAnimationFrame(() => {
+      originalSectionRef.current?.scrollIntoView({
+        behavior: prefersReduced ? "auto" : "smooth",
+        block: "start",
+      });
+    });
+  }
+
   function handleJumpToSourceMobile(
     requirementId: string,
     evidence: EvidenceQuote
   ) {
     selectEvidenceQuote(requirementId, evidence);
     setMobileTab("original");
+    scrollMobileSourceIntoView();
   }
 
   const filterButtons: {
@@ -283,6 +300,7 @@ export default function ReviewPage() {
             onSelectEvidence={(reqId, evidence) => {
               selectEvidenceQuote(reqId, evidence);
               setMobileTab("original");
+              scrollMobileSourceIntoView();
             }}
           />
           <AmbiguityWarnings
@@ -291,6 +309,7 @@ export default function ReviewPage() {
             onSelectEvidence={(ambId, evidence) => {
               selectEvidenceQuote(ambId, evidence);
               setMobileTab("original");
+              scrollMobileSourceIntoView();
             }}
           />
 
@@ -329,8 +348,10 @@ export default function ReviewPage() {
 
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <div
+              id="original-request-panel"
+              ref={originalSectionRef}
               className={cn(
-                "min-w-0 lg:sticky lg:top-20 lg:col-span-5 lg:block",
+                "min-w-0 scroll-mt-24 lg:sticky lg:top-24 lg:col-span-5 lg:block",
                 mobileTab === "original" ? "block" : "hidden"
               )}
             >

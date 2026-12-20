@@ -144,8 +144,8 @@ export function RequirementCard({
         </div>
       ) : (
         <div className="mt-3 rounded-lg border border-status-missing-border/70 bg-status-missing-bg/50 px-3 py-2 text-xs text-muted-foreground">
-          No client quotation exists for this decision. Missing items never
-          display invented evidence.
+          Clarification prompt needed — no client quotation exists yet. Shown as
+          an open question, not an assumed requirement.
         </div>
       )}
 

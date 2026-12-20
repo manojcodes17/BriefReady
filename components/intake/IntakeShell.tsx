@@ -145,7 +145,7 @@ export function IntakeShell() {
   return (
     <Card
       id="intake-form"
-      className="scroll-mt-20 border border-border bg-card shadow-sm"
+      className="scroll-mt-24 border border-border bg-card shadow-sm"
     >
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">

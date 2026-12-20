@@ -465,4 +465,242 @@ test.describe("Phase 3 live intake workflow (mocked /api/analyze integration)", 
       page.locator('[data-evidence-active="true"]')
     ).toHaveText("user-friendly");
   });
+
+  test("verifies confirmed deliverables, readiness updates, and zero sticky-navbar overlap during anchor & mobile source jumps", async ({
+    page,
+  }) => {
+    const requestText =
+      "We need a five-page website with a contact form. Our budget is ₹25,000 and delivery is required by 15 January 2027. We do not require online payments.";
+    const checkedAt = "2026-12-20T15:30:00.000Z";
+    const q1 = "five-page website";
+    const q2 = "contact form";
+    const q3 = "We do not require online payments.";
+
+    const s1 = requestText.indexOf(q1);
+    const s2 = requestText.indexOf(q2);
+    const s3 = requestText.indexOf(q3);
+
+    const verifiedResult = {
+      ...createMockedGeminiApiResult(requestText),
+      requirements: [
+        {
+          id: "req-1",
+          category: "pages_screens",
+          title: "Five-page website",
+          description: "Deliver a five-page website.",
+          status: "confirmed",
+          sourceType: "client_stated",
+          humanReviewStatus: "pending_review",
+          evidence: [
+            {
+              quote: q1,
+              startOffset: s1,
+              endOffset: s1 + q1.length,
+              matchType: "exact",
+              occurrenceIndex: 0,
+            },
+          ],
+          verification: {
+            status: "verified",
+            checkedAt,
+            reason: "Verified verbatim quotation passed deterministic checks.",
+          },
+        },
+        {
+          id: "req-2",
+          category: "functional",
+          title: "Contact form",
+          description: "Include a contact form.",
+          status: "confirmed",
+          sourceType: "client_stated",
+          humanReviewStatus: "pending_review",
+          evidence: [
+            {
+              quote: q2,
+              startOffset: s2,
+              endOffset: s2 + q2.length,
+              matchType: "exact",
+              occurrenceIndex: 0,
+            },
+          ],
+          verification: {
+            status: "verified",
+            checkedAt,
+            reason: "Verified verbatim quotation passed deterministic checks.",
+          },
+        },
+        {
+          id: "req-3",
+          category: "functional",
+          title: "Explicit exclusion: Online payments",
+          description: "Client excluded online payments.",
+          status: "unclear",
+          sourceType: "ai_suggested",
+          humanReviewStatus: "pending_review",
+          evidence: [
+            {
+              quote: q3,
+              startOffset: s3,
+              endOffset: s3 + q3.length,
+              matchType: "exact",
+              occurrenceIndex: 0,
+            },
+          ],
+          verification: {
+            status: "verified",
+            checkedAt,
+            reason: "Explicit exclusion verified in source text.",
+          },
+          clarificationReason: "Keep out of active deliverables.",
+        },
+      ],
+      readiness: {
+        settledCount: 4,
+        applicableTotal: 9,
+        totalCategories: 9,
+        summaryLabel: "4 of 9 decisions settled",
+        categories: [
+          {
+            category: "pages_screens",
+            label: "Pages or screens",
+            status: "settled",
+            reason: "Five-page website verified.",
+          },
+          {
+            category: "functional_features",
+            label: "Functional features",
+            status: "settled",
+            reason: "Contact form verified.",
+          },
+          {
+            category: "content_ownership",
+            label: "Content ownership",
+            status: "unresolved",
+            reason: "Unspecified.",
+          },
+          {
+            category: "deadline",
+            label: "Deadline",
+            status: "settled",
+            reason: "15 January 2027 verified.",
+          },
+          {
+            category: "budget",
+            label: "Budget",
+            status: "settled",
+            reason: "₹25,000 verified.",
+          },
+          {
+            category: "tech_platform_hosting",
+            label: "Technology, platform & hosting",
+            status: "unresolved",
+            reason: "Unspecified.",
+          },
+          {
+            category: "definition_of_done",
+            label: "Definition of done & acceptance",
+            status: "unresolved",
+            reason: "Unspecified.",
+          },
+          {
+            category: "revisions",
+            label: "Revisions",
+            status: "unresolved",
+            reason: "Unspecified.",
+          },
+          {
+            category: "design_style",
+            label: "Design style",
+            status: "unresolved",
+            reason: "Unspecified.",
+          },
+        ],
+      },
+      deliverables: [
+        {
+          id: "del-1",
+          title: "Five-page website",
+          description: "Deliver a five-page website.",
+          supportingRequirementId: "req-1",
+          supportingQuote: q1,
+          sourceType: "client_stated",
+          completed: false,
+        },
+        {
+          id: "del-2",
+          title: "Contact form",
+          description: "Include a contact form.",
+          supportingRequirementId: "req-2",
+          supportingQuote: q2,
+          sourceType: "client_stated",
+          completed: false,
+        },
+      ],
+    };
+
+    await page.route("**/api/analyze", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ result: verifiedResult }),
+      });
+    });
+
+    await page.goto("/");
+    await page.getByLabel("Client project request").fill(requestText);
+    await page.getByRole("button", { name: "Analyze Brief" }).click();
+    await expect(page).toHaveURL(/\/review$/);
+    await expect(page.getByText("4 of 9 decisions settled")).toBeVisible();
+
+    // Check mobile Jump to source quote scrolls Original Request panel below sticky header
+    const vp = page.viewportSize();
+    if (vp && vp.width < 1024) {
+      await page.getByRole("button", { name: /Jump to source quote/i }).first().click();
+      await page.waitForTimeout(250);
+      const headerBottom = await page
+        .locator("header")
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().bottom);
+      const panelTop = await page
+        .locator("#original-request-panel")
+        .evaluate((el) => el.getBoundingClientRect().top);
+      expect(panelTop).toBeGreaterThanOrEqual(headerBottom - 4);
+    } else {
+      // Navigate to Brief while preserving Zustand memory, then verify anchor scroll
+      await page.getByRole("link", { name: "Open Project Brief" }).click();
+      await expect(page).toHaveURL(/\/brief$/);
+      await expect(page.getByText("0 of 2 completed")).toBeVisible();
+      await expect(
+        page.getByRole("checkbox", { name: /Five-page website/i })
+      ).toBeVisible();
+      await expect(
+        page.getByRole("checkbox", { name: /Online payments/i })
+      ).toHaveCount(0);
+
+      // Verify anchor scroll navigation keeps target heading below sticky navbar
+      await page.getByRole("link", { name: "How It Works" }).first().click();
+      await expect(page).toHaveURL(/\/#how-it-works$/);
+      await page.waitForTimeout(250);
+      const headerBottom = await page
+        .locator("header")
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().bottom);
+      const headingTop = await page
+        .locator("#how-it-works-heading")
+        .evaluate((el) => el.getBoundingClientRect().top);
+      expect(headingTop).toBeGreaterThanOrEqual(headerBottom - 2);
+      return;
+    }
+
+    // Check deliverables checklist on mobile preserving Zustand in-memory state
+    await page.getByRole("link", { name: "Open Project Brief" }).click();
+    await expect(page).toHaveURL(/\/brief$/);
+    await expect(page.getByText("0 of 2 completed")).toBeVisible();
+    await expect(
+      page.getByRole("checkbox", { name: /Five-page website/i })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("checkbox", { name: /Online payments/i })
+    ).toHaveCount(0);
+  });
 });

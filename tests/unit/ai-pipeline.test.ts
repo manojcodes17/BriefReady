@@ -26,8 +26,8 @@ const TEST_CONFIG = {
   maxRetries: 1,
 } as const;
 
-describe("Phase 3 Gemini AI pipeline safety & candidate mapping (mocked)", () => {
-  it("keeps detailed candidates unconfirmed and produces exact literal quote offsets", () => {
+describe("Phase 5 verified Gemini AI pipeline safety & candidate mapping (mocked)", () => {
+  it("verifies detailed concrete candidates as confirmed with exact quote offsets and deliverables", () => {
     const rawText = REQUIRED_TEST_SCENARIOS[1]!.requestText;
     const extraction: RawGeminiExtraction = {
       projectCategory: "Business website",
@@ -72,14 +72,17 @@ describe("Phase 3 Gemini AI pipeline safety & candidate mapping (mocked)", () =>
 
     expect(result.processingMode).toBe("gemini");
     expect(result.request.rawText).toBe(rawText);
-    expect(result.requirements.every((r) => r.status !== "confirmed")).toBe(true);
-    expect(result.deliverables).toHaveLength(0);
-    expect(result.brief.scopeOfWork.confirmedScope).toHaveLength(0);
+    const fivePageReq = result.requirements.find(
+      (r) => r.title === "Five-page website"
+    );
+    expect(fivePageReq?.status).toBe("confirmed");
+    expect(fivePageReq?.sourceType).toBe("client_stated");
+    expect(result.deliverables).toHaveLength(1);
+    expect(result.deliverables[0]?.supportingRequirementId).toBe(fivePageReq?.id);
+    expect(result.brief.scopeOfWork.confirmedScope).toHaveLength(1);
 
-    const firstUnclear = result.requirements.find((r) => r.status === "unclear");
-    expect(firstUnclear).toBeDefined();
-    if (firstUnclear && firstUnclear.status === "unclear") {
-      const q = firstUnclear.evidence[0];
+    if (fivePageReq && fivePageReq.status === "confirmed") {
+      const q = fivePageReq.evidence[0];
       expect(rawText.slice(q.startOffset, q.endOffset)).toBe(q.quote);
     }
   });
@@ -176,8 +179,8 @@ describe("Phase 3 Gemini AI pipeline safety & candidate mapping (mocked)", () =>
     const portalReq = result.requirements.find(
       (r) => r.title === "Invoice tracking client portal"
     );
-    expect(portalReq?.status).toBe("unclear");
-    if (portalReq && portalReq.status === "unclear") {
+    expect(portalReq?.status).toBe("confirmed");
+    if (portalReq && portalReq.status === "confirmed") {
       expect(portalReq.evidence).toHaveLength(2);
       expect(portalReq.evidence[0]?.occurrenceIndex).toBe(0);
       expect(portalReq.evidence[1]?.occurrenceIndex).toBe(1);
@@ -190,7 +193,11 @@ describe("Phase 3 Gemini AI pipeline safety & candidate mapping (mocked)", () =>
     expect(result.contradictions).toHaveLength(1);
     expect(result.contradictions[0]?.statements).toHaveLength(2);
     expect(result.questions[0]?.priority).toBe("high");
-    expect(result.deliverables).toHaveLength(0);
+    expect(result.deliverables).toHaveLength(1);
+    expect(result.deliverables[0]?.title).toBe("Invoice tracking client portal");
+    expect(
+      result.deliverables.some((d) => /login|payments/i.test(d.title))
+    ).toBe(false);
   });
 
   it("drops hallucinated/non-verbatim quotes rather than fabricating offsets", () => {

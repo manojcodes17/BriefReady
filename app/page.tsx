@@ -118,7 +118,7 @@ export default function HomePage() {
       <section
         id="how-it-works"
         aria-labelledby="how-it-works-heading"
-        className="scroll-mt-20 border-b border-border bg-background"
+        className="scroll-mt-24 border-b border-border bg-background"
       >
         <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6">
           <RevealBlock className="mb-10 max-w-2xl space-y-2">
@@ -167,7 +167,7 @@ export default function HomePage() {
       <section
         id="features"
         aria-labelledby="features-heading"
-        className="scroll-mt-20 bg-background"
+        className="scroll-mt-24 bg-background"
       >
         <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6">
           <RevealBlock className="mb-10 max-w-2xl space-y-2">

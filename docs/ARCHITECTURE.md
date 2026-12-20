@@ -16,10 +16,11 @@ BriefReady is a Next.js App Router application structured around strict separati
   - `validation/` — Zod schemas and request validation.
   - `security/` — Server config accessors, input bounds, privacy constants.
   - `readiness/` — Deterministic 9-category readiness calculator.
-  - `ai/` — Server-side Google Gemini SDK integration (`gemini-3.5-flash-lite`), structured JSON extraction schema, prompt-injection defense, timeout/retry handling, and conservative candidate mapping (`client.ts`, `prompt.ts`, `schema.ts`, `mapper.ts`, `index.ts`).
-  - `classification/` — Project context recognition (`project-context.ts`), context-aware missing decision enrichment (`missing-decisions.ts`), requirement deduplication (`dedupe.ts`), topic-deduplicated clarification question synthesis (`questions.ts`), and Phase 4 readiness integration (`readiness.ts`).
+  - `ai/` — Server-side Google Gemini SDK integration (`gemini-3.5-flash-lite`), structured JSON extraction schema, prompt-injection defense, timeout/retry handling, and verified candidate mapping (`client.ts`, `prompt.ts`, `schema.ts`, `mapper.ts`, `index.ts`).
+  - `classification/` — Project context recognition (`project-context.ts`), question-framed missing decision enrichment (`missing-decisions.ts`), requirement deduplication (`dedupe.ts`), topic-deduplicated clarification question synthesis with optional-feature priority caps (`questions.ts`), and Phase 5 deterministic readiness settlement (`readiness.ts`).
   - `ambiguity/` — Comprehensive subjective expression detection (`vague-terms.ts`) and milestone-safe conflict validation (`contradictions.ts`).
-  - `evidence/`, `generators/` — Full deterministic evidence normalization/semantic verification & final confirmed brief generators staged for Phases 5–8 (`text-export.ts` active).
+  - `evidence/` — Phase 5 deterministic verification engine (`quotations.ts` exact + whitespace-normalized offset mapping, `semantics.ts` clause-level negation/conditionality/numeric/lexical/date/budget/injection checks, and `verifier.ts` candidate verification into `ConfirmedRequirement` / `UnclearRequirement` / `MissingRequirement`).
+  - `generators/` — Text export generators (`text-export.ts`) active alongside deterministic confirmed brief & deliverable assembly in `lib/ai/mapper.ts`.
 
 ## 2. Data Flow & AI Processing Pipeline
 
@@ -57,7 +58,7 @@ Client Input
   - `429` (`RATE_LIMITED`) — Gemini quota or rate limit exceeded (retryable).
   - `504` (`TIMEOUT`) — Server deadline or upstream Gemini `DEADLINE_EXCEEDED` timeout (retryable).
   - `502` (`AI_ERROR` / `INVALID_AI_RESPONSE`) — Auth rejection, transient network failure, empty/blocked response, malformed JSON, or Zod schema mismatch.
-- **Phase 3 Model & Safety Policy:** Defaults to `gemini-3.5-flash-lite` (verified live for low latency, free-tier quota compatibility, and structured schema adherence after `gemini-3.8-flash` hit `504 DEADLINE_EXCEEDED`). SDK `httpOptions.retryOptions.attempts` is fixed to `1` so BriefReady enforces bounded single retries within `timeoutMs` cleanly. Raw candidates remain unverified (`unclear` or `missing`) with `deliverables: []` until Phase 5 verification.
+- **Phase 3–5 Model & Verification Policy:** Defaults to `gemini-3.5-flash-lite` (verified live for low latency, free-tier quota compatibility, and structured schema adherence after `gemini-3.8-flash` hit `504 DEADLINE_EXCEEDED`). SDK `httpOptions.retryOptions.attempts` is fixed to `1` so BriefReady enforces bounded single retries within `timeoutMs` cleanly. Raw AI candidates pass through `verifyCandidateRequirement` (`lib/evidence/verifier.ts`) before entering `Confirmed` scope, `Deliverable[]`, `client_stated` brief sections, or settling readiness categories.
 
 ## 4. Evidence Verification & Classification Invariants
 
@@ -66,7 +67,8 @@ Client Input
   - `status: "unclear"` requires at least one verified `EvidenceQuote` and a non-empty `clarificationReason`.
   - `status: "missing"` strictly forbids `evidence` and `verification` fields via `z.strictObject` so missing requirements cannot contain fabricated quotations.
 - **Repeated Phrases:** `occurrenceIndex` tracks exact character offsets for multiple occurrences of identical text.
-- **Semantic Conservatism (Phases 5–6):** Negated ("do not require online payments") or conditional ("if the budget permits") statements cannot become confirmed deliverables.
+- **Semantic Conservatism (Phase 5 Active):** Clause-level local boundaries (`extractLocalClause`) isolate contrast negations (e.g., `"We need a product catalogue, but we do not require online payments"`) so verified affirmative scope confirms while negated features, conditional wishes (`"if the budget permits"`), numeric/currency mismatches, unfixed deadlines (`"ASAP"`, `"next month"`), conflicting quotes, lexical mismatches, and prompt-injection requests are downgraded to `unclear` (`verification.status: "rejected"` or `"verified"`) and excluded from confirmed deliverables.
+- **Sticky Navigation Clearance:** `html { scroll-padding-top: 5.5rem }` (`app/globals.css`), `scroll-mt-24`, `lg:top-24`, and mobile source scrolling (`originalSectionRef`) keep anchor headings and jumped evidence below the sticky `SiteHeader`.
 
 ## 5. Readiness Formula
 

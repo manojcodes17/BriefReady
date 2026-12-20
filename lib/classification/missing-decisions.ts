@@ -375,6 +375,40 @@ export function detectContextMissingDecisions(
       itemText.includes("payment processing");
     return !mentionsPaymentGateway;
   });
+function formatMissingDecisionAsQuestion(
+  item: RawAiMissingDecision
+): RawAiMissingDecision {
+  const cleanTitle = item.title.trim().replace(/[.:]+$/, "");
+  const cleanDesc = item.description.trim();
+
+  const alreadyQuestionTitle =
+    /^(?:clarify\s*:|open\s+question\s*:|confirm\s*:|question\s*:|whether\s+|should\s+|will\s+|who\s+|what\s+|which\s+|how\s+|are\s+)/i.test(
+      cleanTitle
+    ) || cleanTitle.endsWith("?");
+
+  const formattedTitle = alreadyQuestionTitle
+    ? cleanTitle.endsWith("?")
+      ? cleanTitle
+      : `${cleanTitle}?`
+    : `Clarify: ${cleanTitle}?`;
+
+  const alreadyDecisionFramed =
+    /^(?:open\s+(?:clarification\s+)?question|clarify\s*:)/i.test(cleanDesc);
+
+  const formattedDescription = alreadyDecisionFramed
+    ? cleanDesc
+    : cleanDesc.includes("Not assumed as a confirmed requirement")
+      ? `Open clarification question — ${cleanDesc}`
+      : `Open clarification question — ${cleanDesc} (Not assumed as a confirmed requirement.)`;
+
+  return {
+    category: item.category,
+    title: formattedTitle,
+    description: formattedDescription,
+    rationale: item.rationale.trim(),
+  };
+}
+
   const templates: MissingDecisionTemplate[] = [
     ...(CONTEXT_SPECIFIC_TEMPLATES[context.projectType] ?? []),
     ...CORE_WEB_MISSING_TEMPLATES,
@@ -404,5 +438,5 @@ export function detectContextMissingDecisions(
     }
   }
 
-  return combined;
+  return combined.map(formatMissingDecisionAsQuestion);
 }
