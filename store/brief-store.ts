@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { buildClientClarificationMessage } from "@/lib/classification/questions";
 import type {
   AnalysisError,
   AnalysisResult,
@@ -42,6 +43,9 @@ export interface BriefStoreState {
   checklistProgress: Record<string, boolean>;
   hasManualEdits: boolean;
   isPreviewFixture: boolean;
+  clientMessageDraft: string;
+  includedQuestionIds: string[];
+  isClientMessageEdited: boolean;
   error: AnalysisError | null;
 }
 
@@ -69,6 +73,10 @@ export interface BriefStoreActions {
   addUserProposedAddition: (text: string, note?: string) => void;
   removeUserProposedAddition: (id: string) => void;
   toggleDeliverable: (deliverableId: string) => void;
+  updateClientMessage: (message: string) => void;
+  toggleQuestionInMessage: (questionId: string) => void;
+  rebuildClientMessageFromSelected: () => void;
+  resetClientMessage: () => void;
   resetBriefToGenerated: () => void;
   clearWorkspace: () => void;
 }
@@ -87,6 +95,9 @@ const initialState: BriefStoreState = {
   checklistProgress: {},
   hasManualEdits: false,
   isPreviewFixture: false,
+  clientMessageDraft: "",
+  includedQuestionIds: [],
+  isClientMessageEdited: false,
   error: null,
 };
 
@@ -170,6 +181,9 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
       editedBrief: null,
       checklistProgress: {},
       hasManualEdits: false,
+      clientMessageDraft: "",
+      includedQuestionIds: [],
+      isClientMessageEdited: false,
       error: null,
       isPreviewFixture: false,
       selectedRequirementId: null,
@@ -197,6 +211,9 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
       categoryFilter: "all",
       checklistProgress,
       hasManualEdits: false,
+      clientMessageDraft: result.clientMessage,
+      includedQuestionIds: result.questions.map((q) => q.id),
+      isClientMessageEdited: false,
       isPreviewFixture: false,
       error: null,
     });
@@ -222,6 +239,9 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
       categoryFilter: "all",
       checklistProgress,
       hasManualEdits: false,
+      clientMessageDraft: result.clientMessage,
+      includedQuestionIds: result.questions.map((q) => q.id),
+      isClientMessageEdited: false,
       isPreviewFixture: true,
       error: null,
     });
@@ -405,6 +425,74 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
       },
       hasManualEdits: true,
     }));
+  },
+
+  updateClientMessage: (message) => {
+    const originalMessage = get().analysisResult?.clientMessage ?? "";
+    set({
+      clientMessageDraft: message,
+      isClientMessageEdited: message !== originalMessage,
+    });
+  },
+
+  toggleQuestionInMessage: (questionId) => {
+    const analysis = get().analysisResult;
+    if (!analysis) return;
+
+    const currentIds = new Set(get().includedQuestionIds);
+    if (currentIds.has(questionId)) {
+      currentIds.delete(questionId);
+    } else {
+      currentIds.add(questionId);
+    }
+
+    const orderedSelected = analysis.questions.filter((q) =>
+      currentIds.has(q.id)
+    );
+    const nextIds = orderedSelected.map((q) => q.id);
+
+    if (!get().isClientMessageEdited) {
+      const rebuilt = buildClientClarificationMessage(
+        analysis.projectType,
+        orderedSelected
+      );
+      set({
+        includedQuestionIds: nextIds,
+        clientMessageDraft: rebuilt,
+      });
+      return;
+    }
+
+    set({ includedQuestionIds: nextIds });
+  },
+
+  rebuildClientMessageFromSelected: () => {
+    const analysis = get().analysisResult;
+    if (!analysis) return;
+
+    const selectedSet = new Set(get().includedQuestionIds);
+    const selectedQuestions = analysis.questions.filter((q) =>
+      selectedSet.has(q.id)
+    );
+    const rebuilt = buildClientClarificationMessage(
+      analysis.projectType,
+      selectedQuestions
+    );
+    set({
+      clientMessageDraft: rebuilt,
+      isClientMessageEdited: rebuilt !== analysis.clientMessage,
+    });
+  },
+
+  resetClientMessage: () => {
+    const analysis = get().analysisResult;
+    if (!analysis) return;
+
+    set({
+      includedQuestionIds: analysis.questions.map((q) => q.id),
+      clientMessageDraft: analysis.clientMessage,
+      isClientMessageEdited: false,
+    });
   },
 
   resetBriefToGenerated: () => {

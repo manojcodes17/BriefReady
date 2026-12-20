@@ -503,7 +503,12 @@ export function detectContextMissingDecisions(
 function formatMissingDecisionAsQuestion(
   item: RawAiMissingDecision
 ): RawAiMissingDecision {
-  const cleanTitle = item.title.trim().replace(/[.:]+$/, "");
+  const cleanTitle = item.title
+    .trim()
+    .replace(/[.:]+$/, "")
+    .replace(/^(?:clarify|open\s+question|confirm|question)\s+(?!:)/i, (prefix) =>
+      `${prefix.trim()}: `
+    );
   const cleanDesc = item.description.trim();
 
   const alreadyQuestionTitle =

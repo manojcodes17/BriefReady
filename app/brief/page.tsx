@@ -21,6 +21,10 @@ export default function BriefPage() {
   const editedBrief = useBriefStore((state) => state.editedBrief);
   const analysisResult = useBriefStore((state) => state.analysisResult);
   const checklistProgress = useBriefStore((state) => state.checklistProgress);
+  const clientMessageDraft = useBriefStore((state) => state.clientMessageDraft);
+  const isClientMessageEdited = useBriefStore(
+    (state) => state.isClientMessageEdited
+  );
   const hasManualEdits = useBriefStore((state) => state.hasManualEdits);
   const updateBriefSection = useBriefStore((state) => state.updateBriefSection);
   const updateBriefListItem = useBriefStore((state) => state.updateBriefListItem);
@@ -37,9 +41,20 @@ export default function BriefPage() {
   );
 
   const briefText = editedBrief ? formatProjectBriefText(editedBrief) : "";
+  const resolvedClientMessage =
+    analysisResult && editedBrief
+      ? isClientMessageEdited
+        ? clientMessageDraft
+        : clientMessageDraft || analysisResult.clientMessage
+      : "";
   const allOutputsText =
     analysisResult && editedBrief
-      ? formatAllOutputsText(analysisResult, editedBrief, checklistProgress)
+      ? formatAllOutputsText(
+          analysisResult,
+          editedBrief,
+          checklistProgress,
+          resolvedClientMessage
+        )
       : "";
 
   return (

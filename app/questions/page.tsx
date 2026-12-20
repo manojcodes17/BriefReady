@@ -11,6 +11,25 @@ export default function QuestionsPage() {
   const analysisResult = useBriefStore((state) => state.analysisResult);
   const editedBrief = useBriefStore((state) => state.editedBrief);
   const checklistProgress = useBriefStore((state) => state.checklistProgress);
+  const clientMessageDraft = useBriefStore((state) => state.clientMessageDraft);
+  const includedQuestionIds = useBriefStore(
+    (state) => state.includedQuestionIds
+  );
+  const isClientMessageEdited = useBriefStore(
+    (state) => state.isClientMessageEdited
+  );
+  const updateClientMessage = useBriefStore(
+    (state) => state.updateClientMessage
+  );
+  const toggleQuestionInMessage = useBriefStore(
+    (state) => state.toggleQuestionInMessage
+  );
+  const rebuildClientMessageFromSelected = useBriefStore(
+    (state) => state.rebuildClientMessageFromSelected
+  );
+  const resetClientMessage = useBriefStore(
+    (state) => state.resetClientMessage
+  );
 
   return (
     <WorkspacePageFrame className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
@@ -20,7 +39,7 @@ export default function QuestionsPage() {
         </h1>
         <p className="text-sm text-muted-foreground">
           Prioritized questions and a client-ready follow-up message to resolve
-          scope, cost, timeline, and hosting gaps.
+          scope, cost, timeline, security, and hosting gaps.
         </p>
       </div>
 
@@ -37,6 +56,17 @@ export default function QuestionsPage() {
             analysis={analysisResult}
             editedBrief={editedBrief}
             checklistProgress={checklistProgress}
+            clientMessageDraft={
+              isClientMessageEdited
+                ? clientMessageDraft
+                : clientMessageDraft || analysisResult.clientMessage
+            }
+            includedQuestionIds={includedQuestionIds}
+            isClientMessageEdited={isClientMessageEdited}
+            onUpdateMessage={updateClientMessage}
+            onToggleQuestionInMessage={toggleQuestionInMessage}
+            onRebuildMessageFromSelected={rebuildClientMessageFromSelected}
+            onResetMessage={resetClientMessage}
           />
         </div>
       )}

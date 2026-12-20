@@ -9,7 +9,10 @@ export {
   type ProjectContextInfo,
   type ProjectContextKind,
 } from "@/lib/classification/project-context";
-export { buildPrioritizedClarificationQuestions } from "@/lib/classification/questions";
+export {
+  buildClientClarificationMessage,
+  buildPrioritizedClarificationQuestions,
+} from "@/lib/classification/questions";
 export {
   buildPhase4Readiness,
   buildPhase5Readiness,

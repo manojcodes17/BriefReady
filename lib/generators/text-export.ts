@@ -116,8 +116,10 @@ export function formatClarificationQuestionsText(
 export function formatAllOutputsText(
   analysis: AnalysisResult,
   editedBrief: ProjectBrief,
-  checklistProgress: Record<string, boolean>
+  checklistProgress: Record<string, boolean>,
+  clientMessageOverride?: string
 ): string {
+  const clientMessage = clientMessageOverride ?? analysis.clientMessage;
   return [
     formatProjectBriefText(editedBrief),
     "",
@@ -132,6 +134,6 @@ export function formatAllOutputsText(
     "---",
     "",
     "# Client Clarification Message",
-    analysis.clientMessage,
+    clientMessage,
   ].join("\n");
 }

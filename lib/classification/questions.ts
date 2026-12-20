@@ -42,6 +42,33 @@ const STOP_WORDS = new Set([
   "any",
   "can",
   "please",
+  "clarify",
+  "open",
+  "question",
+  "assumed",
+  "confirmed",
+  "requirement",
+  "requirements",
+  "stated",
+  "potential",
+  "conflict",
+  "conflicts",
+  "specific",
+  "exact",
+  "final",
+  "expected",
+  "agreed",
+  "target",
+  "preferred",
+  "instead",
+  "regarding",
+  "define",
+  "phase",
+  "figure",
+  "figures",
+  "provided",
+  "criteria",
+  "scope",
 ]);
 
 function normalizeTokens(text: string): Set<string> {
@@ -54,74 +81,259 @@ function normalizeTokens(text: string): Set<string> {
   );
 }
 
-function inferQuestionTopicBucket(
+function inferConflictImpactAndCategory(conflict: ContradictionFlag): {
+  priority: QuestionPriority;
+  impactArea: ImpactArea;
+  category: RequirementCategory;
+} {
+  const combined = `${conflict.summary} ${conflict.explanation} ${conflict.statements
+    .map((s) => s.evidence.quote)
+    .join(" ")}`.toLowerCase();
+
+  if (/\b(?:budget|cost|price|pricing|fee|ceiling|₹|\$|usd|inr|eur|gbp)\b/.test(combined)) {
+    return {
+      priority: "high",
+      impactArea: "cost",
+      category: "budget",
+    };
+  }
+
+  if (
+    /\b(?:deadline|timeline|delivery|launch|date|days?|weeks?|months?|schedule)\b/.test(
+      combined
+    )
+  ) {
+    return {
+      priority: "high",
+      impactArea: "timeline",
+      category: "deadline",
+    };
+  }
+
+  return {
+    priority: "high",
+    impactArea: "scope",
+    category: "functional",
+  };
+}
+
+function buildAmbiguityQuestionCandidate(
+  amb: AmbiguityFlag
+): RawAiClarificationQuestionCandidate {
+  const termLower = amb.term.toLowerCase();
+  const questionLower = amb.suggestedQuestion.toLowerCase();
+
+  if (termLower === "asap" || /\b(urgency|asap|target calendar date)\b/.test(questionLower)) {
+    return {
+      priority: "high",
+      impactArea: "timeline",
+      category: "deadline",
+      question: amb.suggestedQuestion,
+      rationale: amb.explanation,
+    };
+  }
+
+  if (
+    termLower === "secure" ||
+    /\b(security\s+controls?|authentication|role\s+access|audit\s+logs|compliance)\b/.test(
+      `${termLower} ${questionLower}`
+    )
+  ) {
+    return {
+      priority: "high",
+      impactArea: "security",
+      category: "non_functional",
+      question: amb.suggestedQuestion,
+      rationale: amb.explanation,
+    };
+  }
+
+  if (
+    termLower === "affordable" ||
+    /\b(budget\s+range|budget\s+ceiling|allocated)\b/.test(`${termLower} ${questionLower}`)
+  ) {
+    return {
+      priority: "medium",
+      impactArea: "cost",
+      category: "budget",
+      question: amb.suggestedQuestion,
+      rationale: amb.explanation,
+    };
+  }
+
+  if (
+    termLower === "fast" ||
+    termLower === "scalable" ||
+    /\b(performance\s+targets|core\s+web\s+vitals|latency|concurrent|traffic)\b/.test(
+      questionLower
+    )
+  ) {
+    return {
+      priority: "medium",
+      impactArea: "feasibility",
+      category: "non_functional",
+      question: amb.suggestedQuestion,
+      rationale: amb.explanation,
+    };
+  }
+
+  if (
+    termLower === "high-quality" ||
+    /\b(acceptance\s+criteria|testing\s+benchmarks|sign-?off)\b/.test(questionLower)
+  ) {
+    return {
+      priority: "low",
+      impactArea: "scope",
+      category: "acceptance_criteria",
+      question: amb.suggestedQuestion,
+      rationale: amb.explanation,
+    };
+  }
+
+  if (termLower === "user-friendly" || termLower === "simple") {
+    return {
+      priority: "low",
+      impactArea: "scope",
+      category: "functional",
+      question: amb.suggestedQuestion,
+      rationale: amb.explanation,
+    };
+  }
+
+  return {
+    priority: "low",
+    impactArea: "scope",
+    category: "design",
+    question: amb.suggestedQuestion,
+    rationale: amb.explanation,
+  };
+}
+
+function inferQuestionTopicBuckets(
   questionText: string,
   category?: RequirementCategory
-): string | null {
+): Set<string> {
   const lower = questionText.toLowerCase();
+  const buckets = new Set<string>();
+
+  // Contradiction prompts remain isolated by domain (budget vs deadline vs individual capability)
+  if (/^regarding\s+"potential\s+conflict/i.test(lower)) {
+    if (category === "budget" || /\b(budget|cost|price|pricing|fee)\b/.test(lower)) {
+      buckets.add("budget");
+    } else if (
+      category === "deadline" ||
+      /\b(deadline|timeline|delivery|date)\b/.test(lower)
+    ) {
+      buckets.add("deadline");
+    }
+    return buckets;
+  }
+
   if (/\b(hosting|domain|cloud\s+provider|infrastructure|deployment\s+access)\b/.test(lower)) {
-    return "hosting";
+    buckets.add("hosting");
   }
   if (
     /\b(copy|copywriting|photography|images|product\s+data|product\s+details|text\s+content|content\s+writing|written\s+content|media|content\s+creation|supply\s+all\s+text)\b/.test(
       lower
     )
   ) {
-    return "content";
+    buckets.add("content");
   }
   if (/\b(app\s+store|play\s+store|apple\s+developer|google\s+play\s+console)\b/.test(lower)) {
-    return "app_store";
+    buckets.add("app_store");
   }
   if (/\b(payment|payments|gateway|checkout|stripe|razorpay|upi)\b/.test(lower)) {
-    return "payments";
+    buckets.add("payments");
   }
-  if (/\b(acceptance|sign-?off|definition\s+of\s+done)\b/.test(lower)) return "acceptance";
-  if (/\b(revisions?|feedback\s+rounds?)\b/.test(lower)) return "revisions";
+  if (/\b(shipping|tax|gst|inventory\s+management)\b/.test(lower)) {
+    buckets.add("shipping_inventory");
+  }
+  if (/\b(acceptance|sign-?off|definition\s+of\s+done)\b/.test(lower)) {
+    buckets.add("acceptance");
+  }
+  if (/\b(revisions?|feedback\s+rounds?)\b/.test(lower)) {
+    buckets.add("revisions");
+  }
   if (
-    /\b(design\s+(?:preferences?|direction|style|assets|system|expectations?)|brand(?:ing)?\s+(?:guidelines?|assets|kit|expectations?)|logo|visual\s+(?:design|identity|references?|examples?))\b/.test(
+    /\b(security|authentication|audit\s+logs|role-?based|permissions?|rbac|compliance|encryption)\b/.test(
       lower
     )
   ) {
-    return "design";
+    if (/\b(user\s+roles|rbac|permissions?)\b/.test(lower) && !/\bsecurity\b/.test(lower)) {
+      buckets.add("roles");
+    } else {
+      buckets.add("security");
+    }
+  }
+  if (
+    /\b(performance|page\s+load|load\s+time|core\s+web\s+vitals|api\s+latency|response\s+time|benchmarks?|fast)\b/.test(
+      lower
+    )
+  ) {
+    buckets.add("performance");
+  }
+  if (/\b(concurrent\s+session|user\s+traffic|catalog\s+size|scalab)\b/.test(lower)) {
+    buckets.add("scalability");
+  }
+  if (/\b(user\s+journeys|usability|wcag|accessible|easy[- ]to[- ]use|minimal)\b/.test(lower)) {
+    buckets.add("usability");
+  }
+  if (/\b(reference\s+(?:site|website)|similar\s+to)\b/.test(lower)) {
+    buckets.add("reference_site");
+  }
+  if (
+    /\b(design\s+(?:preferences?|direction|style|assets|system|expectations?)|brand(?:ing)?\s+(?:guidelines?|assets|kit|expectations?)|logo|visual\s+(?:design|identity|references?|examples?)|sample\s+interfaces?)\b/.test(
+      lower
+    )
+  ) {
+    buckets.add("design");
   }
   if (
     /\b(pages?\s+and\s+screens|specific\s+(?:names\s+and\s+purpose\s+of\s+(?:each\s+)?pages?|\w+\s+pages?)|specific\s+pages|named\s+pages|besides\s+the|(?:titles?|names?|contents?|purposes?|list|structure)\b.*\b(?:\w+\s+)?pages?)\b/.test(
       lower
     )
   ) {
-    return "pages_screens";
+    buckets.add("pages_screens");
   }
   if (
-    /\b(launch\s+date|delivery\s+date|deadline|target\s+date|milestone\s+delivery|timeline|mean\s+by\s+['"]?asap)\b/.test(
+    /\b(launch\s+date|delivery\s+(?:date|timeline)|final\s+delivery|deadline|calendar\s+date|target\s+(?:calendar\s+|delivery\s+)?(?:date|timeframe)|milestone\s+delivery|timeline|replacing\s+['"]?asap|mean\s+by\s+['"]?asap)\b/.test(
       lower
     ) &&
     !/conflict|contradict/.test(lower)
   ) {
-    return "deadline";
+    buckets.add("deadline");
   }
-  if (/\b(budget|cost|price|pricing|fee|ceiling|afford)\b/.test(lower)) return "budget";
+  if (/\b(budget|cost|price|pricing|fee|ceiling|afford)\b/.test(lower)) {
+    buckets.add("budget");
+  }
 
-  if (category === "pages_screens") return "pages_screens";
-  if (category === "hosting_deployment") return "hosting";
-  if (category === "content_ownership") return "content";
-  if (category === "design") return "design";
-  if (category === "acceptance_criteria") return "acceptance";
-  if (category === "revisions") return "revisions";
-  return null;
+  if (buckets.size === 0) {
+    if (category === "pages_screens") buckets.add("pages_screens");
+    if (category === "hosting_deployment") buckets.add("hosting");
+    if (category === "content_ownership") buckets.add("content");
+    if (category === "design") buckets.add("design");
+    if (category === "acceptance_criteria") buckets.add("acceptance");
+    if (category === "revisions") buckets.add("revisions");
+  }
+
+  return buckets;
 }
 
 function isDuplicateQuestion(
   existing: readonly RawAiClarificationQuestionCandidate[],
   candidate: RawAiClarificationQuestionCandidate
 ): boolean {
-  const candidateBucket = inferQuestionTopicBucket(
+  const candidateBuckets = inferQuestionTopicBuckets(
     candidate.question,
     candidate.category
   );
   return existing.some((item) => {
-    const itemBucket = inferQuestionTopicBucket(item.question, item.category);
-    if (candidateBucket && itemBucket === candidateBucket) {
-      return true;
+    const itemBuckets = inferQuestionTopicBuckets(item.question, item.category);
+    if (candidateBuckets.size > 0 && itemBuckets.size > 0) {
+      for (const b of candidateBuckets) {
+        if (itemBuckets.has(b)) return true;
+      }
+      return false;
     }
     return isSimilarQuestion(item.question, candidate.question);
   });
@@ -146,10 +358,11 @@ function defaultPriorityForCategory(category: RequirementCategory): {
   switch (category) {
     case "objective":
     case "project_type":
-    case "deadline":
     case "functional":
     case "pages_screens":
       return { priority: "high", impactArea: "scope" };
+    case "deadline":
+      return { priority: "high", impactArea: "timeline" };
     case "budget":
       return { priority: "high", impactArea: "cost" };
     case "hosting_deployment":
@@ -176,9 +389,10 @@ function normalizePriorityForCandidate(
   requirements: readonly Requirement[]
 ): RawAiClarificationQuestionCandidate {
   const combined = `${candidate.question} ${candidate.rationale}`;
-  const isConflictOrBlocker = /\b(?:conflict|contradict|blocked?|deadline\s+date|budget\s+ceiling)\b/i.test(
-    combined
-  );
+  const isConflictOrBlocker =
+    /\b(?:conflict|contradict|blocked?|deadline\s+date|budget\s+ceiling)\b/i.test(
+      combined
+    );
   if (isConflictOrBlocker) {
     return candidate;
   }
@@ -195,7 +409,8 @@ function normalizePriorityForCandidate(
 
   if (OPTIONAL_OR_FUTURE_QUESTION_PATTERN.test(combined) || matchesConditionalReq) {
     const cappedPriority: QuestionPriority =
-      candidate.impactArea === "cost" || /\b(?:budget|cost|pric(?:e|ing))\b/i.test(combined)
+      candidate.impactArea === "cost" ||
+      /\b(?:budget|cost|pric(?:e|ing))\b/i.test(combined)
         ? candidate.priority === "low"
           ? "low"
           : "medium"
@@ -210,7 +425,55 @@ function normalizePriorityForCandidate(
   return candidate;
 }
 
-function questionForMissingRequirement(req: Requirement): RawAiClarificationQuestionCandidate | null {
+const SINGLE_ANSWER_CATEGORIES: ReadonlySet<RequirementCategory> = new Set([
+  "budget",
+  "deadline",
+  "hosting_deployment",
+  "content_ownership",
+  "revisions",
+  "acceptance_criteria",
+  "design",
+]);
+
+function collectSettledSingleAnswerCategories(
+  requirements: readonly Requirement[],
+  contradictions: readonly ContradictionFlag[],
+  ambiguities: readonly AmbiguityFlag[]
+): Set<RequirementCategory> {
+  const settled = new Set<RequirementCategory>();
+
+  for (const category of SINGLE_ANSWER_CATEGORIES) {
+    const hasConfirmed = requirements.some(
+      (req) => req.category === category && req.status === "confirmed"
+    );
+    if (!hasConfirmed) continue;
+
+    const hasOpenIssue = requirements.some(
+      (req) =>
+        req.category === category &&
+        (req.status === "missing" || req.status === "unclear")
+    );
+    if (hasOpenIssue) continue;
+
+    const hasConflict = contradictions.some(
+      (c) => inferConflictImpactAndCategory(c).category === category
+    );
+    if (hasConflict) continue;
+
+    const hasAmbiguity = ambiguities.some(
+      (amb) => buildAmbiguityQuestionCandidate(amb).category === category
+    );
+    if (hasAmbiguity) continue;
+
+    settled.add(category);
+  }
+
+  return settled;
+}
+
+function questionForMissingRequirement(
+  req: Requirement
+): RawAiClarificationQuestionCandidate | null {
   if (req.status !== "missing") return null;
 
   const defaults = defaultPriorityForCategory(req.category);
@@ -226,14 +489,20 @@ function questionForMissingRequirement(req: Requirement): RawAiClarificationQues
     ? `${cleanedSubject.charAt(0).toUpperCase()}${cleanedSubject.slice(1)}?`
     : `Could you clarify ${lowerTitle}?`;
   let priority: QuestionPriority = defaults.priority;
+  let rationale = req.clarificationReason;
 
   if (lowerTitle.includes("budget")) {
     question = "What budget range or commercial ceiling is allocated for this project?";
   } else if (lowerTitle.includes("deadline") || req.category === "deadline") {
     question = "What is your target launch or milestone delivery date?";
-  } else if (req.category === "hosting_deployment") {
+  } else if (
+    req.category === "hosting_deployment" &&
+    !/\b(app\s+store|play\s+store)\b/i.test(lowerTitle)
+  ) {
     question =
-      "Who will own and pay for the domain, hosting provider, and administrative accounts?";
+      "Who will own and pay for the domain and hosting account, provide deployment and admin access, select the hosting platform, and manage ongoing maintenance?";
+    rationale =
+      "Clarifies domain/hosting ownership, hosting cost responsibility, platform preference, deployment credentials, maintenance ownership, and admin access without assuming deployment duties.";
   } else if (req.category === "content_ownership") {
     question =
       "Who will supply the final page text, images, and product or project data prior to kickoff?";
@@ -259,7 +528,7 @@ function questionForMissingRequirement(req: Requirement): RawAiClarificationQues
     impactArea: defaults.impactArea,
     category: req.category,
     question,
-    rationale: req.clarificationReason,
+    rationale,
   };
 }
 
@@ -269,6 +538,7 @@ function findRelatedRequirementIds(
   requirements: readonly Requirement[]
 ): string[] {
   const qTokens = normalizeTokens(questionText);
+  const minOverlap = qTokens.size <= 2 ? 1 : 2;
   const matched: string[] = [];
 
   for (const req of requirements) {
@@ -278,15 +548,42 @@ function findRelatedRequirementIds(
     }
 
     const rTokens = normalizeTokens(`${req.title} ${req.description}`);
+    let overlapCount = 0;
     for (const token of qTokens) {
       if (rTokens.has(token)) {
-        matched.push(req.id);
-        break;
+        overlapCount += 1;
+        if (overlapCount >= minOverlap) {
+          matched.push(req.id);
+          break;
+        }
       }
     }
   }
 
   return matched.slice(0, 4);
+}
+
+/**
+ * Deterministically builds a concise client-ready clarification message
+ * from a prioritized subset of verified questions without auto-sending.
+ */
+export function buildClientClarificationMessage(
+  projectType: string,
+  questions: readonly ClarificationQuestion[]
+): string {
+  if (questions.length === 0) {
+    return "Thank you for sharing your project details. All reviewed requirements appear clear at this stage, so no additional client clarification questions are currently required.";
+  }
+
+  return [
+    `Hi team, thank you for sharing the details for your ${projectType.toLowerCase()}.`,
+    "",
+    "Before finalizing scope, timeline, and deliverables, could you please clarify a few key points:",
+    "",
+    ...questions.map((q, index) => `${index + 1}. ${q.question}`),
+    "",
+    "Once confirmed, we will finalize the project brief and lock confirmed deliverables.",
+  ].join("\n");
 }
 
 /**
@@ -300,35 +597,66 @@ export function buildPrioritizedClarificationQuestions(
   contradictions: readonly ContradictionFlag[],
   projectType: string
 ): { questions: ClarificationQuestion[]; clientMessage: string } {
+  const isNonProject = projectType === "Non-project or unclear message";
   const pool: RawAiClarificationQuestionCandidate[] = [];
 
   for (const conflict of contradictions) {
+    const conflictImpact = inferConflictImpactAndCategory(conflict);
+    const tail =
+      conflictImpact.category === "budget"
+        ? "which budget figure applies as the final commercial commitment?"
+        : conflictImpact.category === "deadline"
+          ? "which delivery date applies as the final schedule commitment?"
+          : "which scope option applies as the agreed requirement?";
     pool.push({
-      priority: "high",
-      impactArea: "timeline",
-      category: "deadline",
-      question: `Regarding "${conflict.summary}": which constraint applies as the final agreed commitment?`,
+      priority: conflictImpact.priority,
+      impactArea: conflictImpact.impactArea,
+      category: conflictImpact.category,
+      question: `Regarding "${conflict.summary}": ${tail}`,
       rationale: conflict.explanation,
     });
   }
 
-  pool.push(...aiCandidates);
+  const settledSingleCategories = collectSettledSingleAnswerCategories(
+    requirements,
+    contradictions,
+    ambiguities
+  );
+
+  for (const aiCandidate of aiCandidates) {
+    if (
+      isNonProject &&
+      aiCandidate.category !== "objective" &&
+      aiCandidate.category !== "project_type"
+    ) {
+      continue;
+    }
+    if (settledSingleCategories.has(aiCandidate.category)) {
+      continue;
+    }
+    // Prefer our comprehensive Section 4.14 hosting/domain/access/maintenance missing question
+    // when AI generates a narrower platform-only hosting question.
+    const isNarrowHostingAiQuestion =
+      aiCandidate.category === "hosting_deployment" &&
+      !/\bdomain\b/i.test(aiCandidate.question) &&
+      requirements.some(
+        (req) => req.status === "missing" && req.category === "hosting_deployment"
+      );
+    if (isNarrowHostingAiQuestion) {
+      continue;
+    }
+    pool.push(aiCandidate);
+  }
+
+  for (const amb of ambiguities) {
+    pool.push(buildAmbiguityQuestionCandidate(amb));
+  }
 
   for (const req of requirements) {
     const generated = questionForMissingRequirement(req);
     if (generated) {
       pool.push(generated);
     }
-  }
-
-  for (const amb of ambiguities) {
-    pool.push({
-      priority: amb.term.toUpperCase() === "ASAP" ? "high" : "low",
-      impactArea: amb.term.toUpperCase() === "ASAP" ? "timeline" : "scope",
-      category: amb.term.toUpperCase() === "ASAP" ? "deadline" : "design",
-      question: amb.suggestedQuestion,
-      rationale: amb.explanation,
-    });
   }
 
   const paymentsExcluded = requirements.some(
@@ -376,18 +704,7 @@ export function buildPrioritizedClarificationQuestions(
     ),
   }));
 
-  const clientMessage =
-    questions.length === 0
-      ? "Thank you for sharing your project details. We are reviewing the extracted requirements and will follow up once verification is complete."
-      : [
-          `Hi team, thank you for sharing the details for your ${projectType.toLowerCase()}.`,
-          "",
-          "Before finalizing scope, timeline, and deliverables, could you please clarify a few key points:",
-          "",
-          ...questions.map((q, index) => `${index + 1}. ${q.question}`),
-          "",
-          "Once confirmed, we will finalize the project brief and lock confirmed deliverables.",
-        ].join("\n");
+  const clientMessage = buildClientClarificationMessage(projectType, questions);
 
   return { questions, clientMessage };
 }

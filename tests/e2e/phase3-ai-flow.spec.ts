@@ -1046,4 +1046,152 @@ test.describe("Phase 3 live intake workflow (mocked /api/analyze integration)", 
       page.getByText(/Provide customer login workflow/i).first()
     ).toBeVisible();
   });
+
+  test("supports priority filtering, rationale/scope linking, question selection, client message customization, and reset on Clarification Questions page", async ({
+    page,
+  }) => {
+    const requestText =
+      "We need a modern website with customer login. Our budget and launch timeline are not yet fixed.";
+    const base = createMockedGeminiApiResult(requestText);
+    const qResult = {
+      ...base,
+      questions: [
+        {
+          id: "q-1",
+          priority: "high",
+          impactArea: "cost",
+          category: "budget",
+          question: "What budget ceiling is approved for this project?",
+          rationale: "Blocks estimating backend architecture and scope.",
+          relatedRequirementIds: ["req-missing-budget"],
+        },
+        {
+          id: "q-2",
+          priority: "medium",
+          impactArea: "client_responsibility",
+          category: "hosting_deployment",
+          question:
+            "Who owns the domain and hosting account and manages deployment access?",
+          rationale:
+            "Clarifies hosting billing, platform selection, and administrative credentials.",
+          relatedRequirementIds: ["req-hosting"],
+        },
+        {
+          id: "q-3",
+          priority: "low",
+          impactArea: "scope",
+          category: "design",
+          question: "Which visual reference websites reflect your preferred style?",
+          rationale: "Translates subjective style preferences into concrete layout references.",
+          relatedRequirementIds: [],
+        },
+      ],
+      requirements: [
+        {
+          id: "req-missing-budget",
+          category: "budget",
+          title: "Clarify: Project budget ceiling?",
+          description: "Open clarification question — Budget is not stated.",
+          status: "missing",
+          sourceType: "ai_suggested",
+          humanReviewStatus: "pending_review",
+          clarificationReason: "Needed to lock commercial range.",
+        },
+        {
+          id: "req-hosting",
+          category: "hosting_deployment",
+          title: "Clarify: Hosting & domain ownership?",
+          description: "Open clarification question — Hosting owner omitted.",
+          status: "missing",
+          sourceType: "ai_suggested",
+          humanReviewStatus: "pending_review",
+          clarificationReason: "Clarify domain and hosting ownership.",
+        },
+      ],
+      clientMessage: [
+        "Hi team, thank you for sharing the details for your business website.",
+        "",
+        "Before finalizing scope, timeline, and deliverables, could you please clarify a few key points:",
+        "",
+        "1. What budget ceiling is approved for this project?",
+        "2. Who owns the domain and hosting account and manages deployment access?",
+        "3. Which visual reference websites reflect your preferred style?",
+        "",
+        "Once confirmed, we will finalize the project brief and lock confirmed deliverables.",
+      ].join("\n"),
+    };
+
+    await page.route("**/api/analyze", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ result: qResult }),
+      });
+    });
+
+    await page.goto("/");
+    await page.getByLabel("Client project request").fill(requestText);
+    await page.getByRole("button", { name: "Analyze Brief" }).click();
+    await expect(page).toHaveURL(/\/review$/);
+
+    await page.getByRole("link", { name: "Open Project Brief" }).click();
+    await expect(page).toHaveURL(/\/brief$/);
+    await page
+      .getByRole("link", { name: /Proceed to Clarification Questions/i })
+      .click();
+    await expect(page).toHaveURL(/\/questions$/);
+
+    // Filter by Medium priority, verify non-matching sections hide cleanly, then restore All
+    await page
+      .getByRole("button", { name: /Filter Medium — Affects Price \(1\)/i })
+      .click();
+    await expect(
+      page.getByText("Medium — Affects Price (1)")
+    ).toBeVisible();
+    await expect(page.getByText("High — Blocks Work (1)")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "All (3)" }).click();
+    await expect(page.getByText("High — Blocks Work (1)")).toBeVisible();
+
+    // Linked scope pill appears inside Why this matters drawer
+    await expect(page.getByText("Related scope items:")).toBeVisible();
+    await expect(
+      page.getByText("Clarify: Project budget ceiling?").first()
+    ).toBeVisible();
+
+    // Unchecking one question automatically excludes it from generated client message draft
+    const includeCheckboxes = page.getByRole("checkbox", {
+      name: "Include in message",
+    });
+    await includeCheckboxes.nth(1).click();
+    const messageBox = page.getByLabel("Client-ready clarification message");
+    await expect(messageBox).not.toHaveValue(/Who owns the domain and hosting/i);
+    await expect(page.getByText(/2 of 3 questions selected/i)).toBeVisible();
+
+    // Manual edits survive navigation to /brief and back to /questions
+    await messageBox.fill("Custom clarification follow-up for Friday call.");
+    await expect(page.getByText("Modified from generated draft")).toBeVisible();
+
+    await page.getByRole("link", { name: "Back to Project Brief" }).click();
+    await expect(page).toHaveURL(/\/brief$/);
+    await page
+      .getByRole("link", { name: /Proceed to Clarification Questions/i })
+      .click();
+    await expect(page).toHaveURL(/\/questions$/);
+    await expect(messageBox).toHaveValue(
+      "Custom clarification follow-up for Friday call."
+    );
+
+    // Reset restores full generated draft and all 3 selected questions
+    await page.getByRole("button", { name: "Reset message" }).click();
+    await expect(messageBox).toHaveValue(/Who owns the domain and hosting/i);
+    await expect(page.getByText(/3 of 3 questions selected/i)).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth
+    );
+    expect(overflow).toBe(false);
+  });
 });
