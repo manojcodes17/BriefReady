@@ -216,13 +216,20 @@ function inferQuestionTopicBuckets(
   const lower = questionText.toLowerCase();
   const buckets = new Set<string>();
 
-  // Contradiction prompts remain isolated by domain (budget vs deadline vs individual capability)
-  if (/^regarding\s+"potential\s+conflict/i.test(lower)) {
-    if (category === "budget" || /\b(budget|cost|price|pricing|fee)\b/.test(lower)) {
+  // Conflict clarification prompts stay isolated strictly by domain
+  if (
+    /^regarding\s+"potential\s+conflict/i.test(lower) ||
+    /^your\s+message\s+mentions\s+(?:two|different|both)\b/i.test(lower) ||
+    /^(?:several\s+budget\s+figures|multiple\s+delivery\s+timelines)/i.test(lower)
+  ) {
+    if (
+      category === "budget" ||
+      /\b(budget|cost|price|pricing|fee|ceiling)\b|₹|\$/i.test(lower)
+    ) {
       buckets.add("budget");
     } else if (
       category === "deadline" ||
-      /\b(deadline|timeline|delivery|date)\b/.test(lower)
+      /\b(deadline|timeline|delivery|launch|date|days?|weeks?|months?)\b/i.test(lower)
     ) {
       buckets.add("deadline");
     }
@@ -390,7 +397,7 @@ function normalizePriorityForCandidate(
 ): RawAiClarificationQuestionCandidate {
   const combined = `${candidate.question} ${candidate.rationale}`;
   const isConflictOrBlocker =
-    /\b(?:conflict|contradict|blocked?|deadline\s+date|budget\s+ceiling)\b/i.test(
+    /\b(?:conflict(?:ing)?|contradict(?:ion|ory|s)?|competing|blocked?|deadline\s+date|budget\s+ceiling)\b|your\s+message\s+mentions\s+(?:two|different|both)\b/i.test(
       combined
     );
   if (isConflictOrBlocker) {
@@ -492,9 +499,9 @@ function questionForMissingRequirement(
   let rationale = req.clarificationReason;
 
   if (lowerTitle.includes("budget")) {
-    question = "What budget range or commercial ceiling is allocated for this project?";
+    question = "What budget range do you have allocated for this project?";
   } else if (lowerTitle.includes("deadline") || req.category === "deadline") {
-    question = "What is your target launch or milestone delivery date?";
+    question = "What target launch or delivery date are you aiming for?";
   } else if (
     req.category === "hosting_deployment" &&
     !/\b(app\s+store|play\s+store)\b/i.test(lowerTitle)
@@ -563,6 +570,43 @@ function findRelatedRequirementIds(
   return matched.slice(0, 4);
 }
 
+function buildConflictQuestionText(
+  conflict: ContradictionFlag,
+  category: RequirementCategory
+): string {
+  const quotes = Array.from(
+    new Set(
+      conflict.statements
+        .map((st) => st.evidence.quote.trim())
+        .filter((quote) => quote.length > 0)
+    )
+  );
+
+  if (category === "budget") {
+    if (quotes.length >= 2 && quotes[0] && quotes[1]) {
+      return `Your message mentions two budget figures ("${quotes[0]}" and "${quotes[1]}") — which budget range should we plan around?`;
+    }
+    if (quotes.length === 1 && quotes[0]) {
+      return `Could you confirm which budget ceiling ("${quotes[0]}" or an updated range) applies to this project?`;
+    }
+    return "Your message references multiple budget figures — which budget range should we plan around?";
+  }
+
+  if (category === "deadline") {
+    if (quotes.length >= 2 && quotes[0] && quotes[1]) {
+      return `Your message mentions both "${quotes[0]}" and "${quotes[1]}" — which target date should we plan toward for final delivery?`;
+    }
+    if (quotes.length === 1 && quotes[0]) {
+      return `Could you confirm which delivery timeline ("${quotes[0]}" or an updated date) applies to this release?`;
+    }
+    return "Multiple delivery timeframes were mentioned — which target date should we plan toward for final delivery?";
+  }
+
+  if (quotes.length >= 2 && quotes[0] && quotes[1]) {
+    return `Your message mentions both "${quotes[0]}" and "${quotes[1]}" — should this capability remain in the initial project scope?`;
+  }
+  return `Could you confirm whether this conflicting requirement (${conflict.summary.replace(/^Potential conflict:\s*/i, "")}) should remain in scope?`;
+}
 /**
  * Deterministically builds a concise client-ready clarification message
  * from a prioritized subset of verified questions without auto-sending.
@@ -602,17 +646,11 @@ export function buildPrioritizedClarificationQuestions(
 
   for (const conflict of contradictions) {
     const conflictImpact = inferConflictImpactAndCategory(conflict);
-    const tail =
-      conflictImpact.category === "budget"
-        ? "which budget figure applies as the final commercial commitment?"
-        : conflictImpact.category === "deadline"
-          ? "which delivery date applies as the final schedule commitment?"
-          : "which scope option applies as the agreed requirement?";
     pool.push({
       priority: conflictImpact.priority,
       impactArea: conflictImpact.impactArea,
       category: conflictImpact.category,
-      question: `Regarding "${conflict.summary}": ${tail}`,
+      question: buildConflictQuestionText(conflict, conflictImpact.category),
       rationale: conflict.explanation,
     });
   }

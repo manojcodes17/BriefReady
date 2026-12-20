@@ -1194,4 +1194,223 @@ test.describe("Phase 3 live intake workflow (mocked /api/analyze integration)", 
     );
     expect(overflow).toBe(false);
   });
+
+  test("maintains strict 9-category readiness badges, separates all 5 scope-lock boundaries, and demotes user-edited confirmed items to Pending client approval until reset", async ({
+    page,
+  }) => {
+    const requestText =
+      "We need a headless backend API only service with customer login. We do not require online payments in the first release. Our budget is ₹25,000, wait—our max budget is ₹60,000.";
+    const checkedAt = "2026-12-20T17:20:00.000Z";
+    const sLogin = requestText.indexOf("customer login");
+
+    const base = createMockedGeminiApiResult(requestText);
+    const scopeLockResult = {
+      ...base,
+      projectType: "Headless API / Backend service",
+      readiness: {
+        settledCount: 1,
+        applicableTotal: 7,
+        totalCategories: 9 as const,
+        summaryLabel: "1 of 7 decisions settled",
+        categories: [
+          {
+            category: "pages_screens",
+            label: "Pages or screens",
+            status: "not_applicable",
+            reason: "Backend / API service without user interface screens requested.",
+          },
+          {
+            category: "functional_features",
+            label: "Functional features",
+            status: "settled",
+            reason: "1 verified commitment settled.",
+          },
+          {
+            category: "content_ownership",
+            label: "Content ownership",
+            status: "unresolved",
+            reason: "No confirmed decision recorded yet.",
+          },
+          {
+            category: "deadline",
+            label: "Deadline",
+            status: "unresolved",
+            reason: "No target date specified.",
+          },
+          {
+            category: "budget",
+            label: "Budget",
+            status: "unresolved",
+            reason: "Conflicting budget amounts.",
+          },
+          {
+            category: "tech_platform_hosting",
+            label: "Technology, platform and hosting",
+            status: "unresolved",
+            reason: "Hosting omitted.",
+          },
+          {
+            category: "definition_of_done",
+            label: "Definition of done and acceptance criteria",
+            status: "unresolved",
+            reason: "Acceptance criteria omitted.",
+          },
+          {
+            category: "revisions",
+            label: "Revisions",
+            status: "unresolved",
+            reason: "Revisions omitted.",
+          },
+          {
+            category: "design_style",
+            label: "Design style",
+            status: "not_applicable",
+            reason: "Backend / API service without user interface screens requested.",
+          },
+        ],
+      },
+      requirements: [
+        {
+          id: "req-api-login",
+          category: "functional",
+          title: "Customer login",
+          description: "Token authentication API endpoint.",
+          status: "confirmed",
+          sourceType: "client_stated",
+          humanReviewStatus: "pending_review",
+          evidence: [
+            {
+              quote: "customer login",
+              startOffset: sLogin,
+              endOffset: sLogin + "customer login".length,
+              matchType: "exact",
+              occurrenceIndex: 0,
+            },
+          ],
+          verification: { status: "verified", checkedAt },
+        },
+      ],
+      brief: {
+        ...base.brief,
+        projectType: "Headless API / Backend service",
+        confirmedRequirements: [
+          {
+            id: "conf-req-1",
+            text: 'Customer login: Token authentication API endpoint. (Source quote: "customer login")',
+            originalGeneratedText:
+              'Customer login: Token authentication API endpoint. (Source quote: "customer login")',
+            sourceType: "client_stated",
+            isEdited: false,
+            linkedRequirementIds: ["req-api-login"],
+          },
+        ],
+        scopeOfWork: {
+          confirmedScope: [
+            {
+              id: "scope-1",
+              text: "Customer login — Token authentication API endpoint.",
+              originalGeneratedText:
+                "Customer login — Token authentication API endpoint.",
+              sourceType: "client_stated",
+              isEdited: false,
+              linkedRequirementIds: ["req-api-login"],
+            },
+          ],
+          explicitExclusions: [
+            {
+              id: "excl-1",
+              text: 'Explicit exclusion: Online payments — Excluded in the first release.',
+              originalGeneratedText:
+                'Explicit exclusion: Online payments — Excluded in the first release.',
+              sourceType: "client_stated",
+              isEdited: false,
+              linkedRequirementIds: [],
+            },
+          ],
+          unresolvedDecisions: [
+            {
+              id: "unresolved-1",
+              text: "Resolve conflict candidate: Budget conflict",
+              originalGeneratedText: "Resolve conflict candidate: Budget conflict",
+              sourceType: "ai_suggested",
+              isEdited: false,
+              linkedRequirementIds: [],
+            },
+          ],
+          pendingClientApproval: [],
+          userProposedAdditions: [],
+        },
+      },
+      deliverables: [
+        {
+          id: "del-1",
+          title: "Customer login",
+          description: "Token authentication API endpoint.",
+          supportingRequirementId: "req-api-login",
+          supportingQuote: "customer login",
+          sourceType: "client_stated",
+          completed: false,
+        },
+      ],
+    };
+
+    await page.route("**/api/analyze", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ result: scopeLockResult }),
+      });
+    });
+
+    await page.goto("/");
+    await page.getByLabel("Client project request").fill(requestText);
+    await page.getByRole("button", { name: "Analyze Brief" }).click();
+    await expect(page).toHaveURL(/\/review$/);
+
+    // Readiness denominator adjustment explanation and explicit category status badges
+    await expect(page.getByText("1 of 7 decisions settled")).toBeVisible();
+    await expect(
+      page.getByText(/Denominator adjusted from 9 to 7/i)
+    ).toBeVisible();
+    await page.getByRole("button", { name: /Show 9-category breakdown/i }).click();
+    await expect(page.getByText("Not applicable", { exact: true }).first()).toBeVisible();
+
+    await page.getByRole("link", { name: "Open Project Brief" }).click();
+    await expect(page).toHaveURL(/\/brief$/);
+
+    await expect(page.getByText("Confirmed scope (1)")).toBeVisible();
+    await expect(page.getByText("Pending client approval (0)")).toBeVisible();
+
+    // Edit confirmed requirement -> demoted out of Confirmed scope into Pending client approval
+    await page
+      .getByRole("button", { name: /Edit item Customer login:/i })
+      .click();
+    await page
+      .getByLabel(/Item text/i)
+      .fill("Customer login with hardware MFA keys");
+    await page.getByRole("button", { name: "Save item" }).click();
+
+    await expect(page.getByText("Confirmed scope (0)")).toBeVisible();
+    await expect(page.getByText("Pending client approval (1)")).toBeVisible();
+    await expect(
+      page.getByText("Customer login with hardware MFA keys").nth(1)
+    ).toBeVisible();
+
+    // Checking deliverable does NOT imply client approval
+    await page.getByRole("checkbox", { name: /Customer login/i }).click();
+    await expect(page.getByText("1 of 1 completed")).toBeVisible();
+    await expect(page.getByText("Confirmed scope (0)")).toBeVisible();
+
+    // Reset draft restores confirmedScope cleanly
+    await page.getByRole("button", { name: "Reset draft" }).click();
+    await expect(page.getByText("Confirmed scope (1)")).toBeVisible();
+    await expect(page.getByText("Pending client approval (0)")).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth
+    );
+    expect(overflow).toBe(false);
+  });
 });

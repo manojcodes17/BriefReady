@@ -49,8 +49,20 @@ function ScopeBucket({
               key={item.id}
               className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
             >
-              <span className="text-foreground">{item.text}</span>
-              <SourceLabel sourceType={item.sourceType} />
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-foreground">{item.text}</p>
+                {item.note && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Note: {item.note}
+                  </p>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <SourceLabel sourceType={item.sourceType} />
+                {item.isEdited && (
+                  <span className="text-[11px] text-primary">Modified</span>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -79,17 +91,38 @@ export function ScopeLockPanel({
 
   return (
     <Card className="border border-border bg-card">
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <Lock className="size-4 text-primary" aria-hidden="true" />
-          <CardTitle className="font-heading text-lg text-foreground">
-            Scope-lock boundary
-          </CardTitle>
+      <CardHeader className="space-y-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <Lock className="size-4 text-primary" aria-hidden="true" />
+            <CardTitle className="font-heading text-lg text-foreground">
+              Scope-lock boundary
+            </CardTitle>
+          </div>
+          <CardDescription className="mt-1 text-sm text-muted-foreground">
+            Separates verified client-confirmed commitments from exclusions,
+            unsettled decisions, user-edited scope items, and developer-proposed
+            additions awaiting client sign-off.
+          </CardDescription>
         </div>
-        <CardDescription className="text-sm text-muted-foreground">
-          Separates verified client-confirmed commitments from unsettled items
-          and developer-proposed additions awaiting client sign-off.
-        </CardDescription>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span className="rounded-md border border-status-confirmed-border bg-status-confirmed-bg/40 px-2 py-0.5 text-status-confirmed">
+            Confirmed: {scopeOfWork.confirmedScope.length}
+          </span>
+          <span className="rounded-md border border-border bg-background/60 px-2 py-0.5 text-foreground">
+            Exclusions: {(scopeOfWork.explicitExclusions ?? []).length}
+          </span>
+          <span className="rounded-md border border-status-missing-border bg-status-missing-bg/30 px-2 py-0.5 text-status-missing">
+            Unresolved: {scopeOfWork.unresolvedDecisions.length}
+          </span>
+          <span className="rounded-md border border-status-unclear-border bg-status-unclear-bg/30 px-2 py-0.5 text-status-unclear">
+            Pending approval: {scopeOfWork.pendingClientApproval.length}
+          </span>
+          <span className="rounded-md border border-border bg-background/60 px-2 py-0.5 text-foreground">
+            User-added: {scopeOfWork.userProposedAdditions.length}
+          </span>
+        </div>
       </CardHeader>
 
       <CardContent className="space-y-6">
@@ -210,6 +243,11 @@ export function ScopeLockPanel({
             </Button>
           </form>
         </div>
+
+        <p className="text-xs text-muted-foreground">
+          Scope guardrail: manual edits, user-proposed additions, and checklist
+          progress never override verified client scope or imply client sign-off.
+        </p>
       </CardContent>
     </Card>
   );

@@ -1,8 +1,10 @@
+import { looksLikeDistinctProjectMilestones } from "@/lib/ambiguity";
 import { hasNamedPageInventory } from "@/lib/classification/missing-decisions";
 import type { ProjectContextInfo } from "@/lib/classification/project-context";
 import { computeReadinessScore, READINESS_CATEGORIES } from "@/lib/readiness/categories";
 import type {
   AmbiguityFlag,
+  ConfirmedRequirement,
   ContradictionFlag,
   ReadinessCategoryId,
   ReadinessCategoryState,
@@ -110,7 +112,8 @@ export function buildPhase5Readiness(
       matchesReadinessCategory(def.id, req)
     );
     const confirmedSignals = matchingReqs.filter(
-      (r) => r.status === "confirmed" && r.verification.status === "verified"
+      (r): r is ConfirmedRequirement =>
+        r.status === "confirmed" && r.verification.status === "verified"
     );
     const openUnclearSignals = matchingReqs.filter(
       (r) =>
@@ -122,31 +125,62 @@ export function buildPhase5Readiness(
     );
     const missingSignals = matchingReqs.filter((r) => r.status === "missing");
 
-    const hasConflict = contradictions.some((c) => {
-      const conflictText = `${c.summary} ${c.explanation}`;
-      if (
-        def.id === "deadline" &&
-        /\b(?:deadline|timeline|delivery|days?|weeks?|months?|schedule)\b/i.test(
-          conflictText
+    const hasBudgetSplitInConfirmed =
+      def.id === "budget" &&
+      confirmedSignals.length > 1 &&
+      new Set(
+        confirmedSignals
+          .flatMap((sig) =>
+            `${sig.description} ${sig.evidence.map((e) => e.quote).join(" ")}`
+              .match(/(?:₹|\$|€|£|\binr\b|\busd\b|\beur\b)\s*[\d,]+|\b[\d,]+\s*(?:inr|usd|eur|rupees?|dollars?)\b/gi) ?? []
+          )
+          .map((m) => m.replace(/[^\d]/g, ""))
+          .filter(Boolean)
+      ).size > 1;
+
+    const deadlineEvidenceQuotes = confirmedSignals.flatMap(
+      (sig) => sig.evidence
+    );
+    const hasDeadlineSplitInConfirmed =
+      def.id === "deadline" &&
+      confirmedSignals.length > 1 &&
+      !looksLikeDistinctProjectMilestones(deadlineEvidenceQuotes) &&
+      new Set(
+        confirmedSignals.map((sig) =>
+          sig.evidence
+            .map((e) => e.quote.trim().toLowerCase())
+            .join(" ")
         )
-      ) {
-        return true;
-      }
-      if (def.id === "budget" && /\bbudget\b/i.test(conflictText)) {
-        return true;
-      }
-      return c.statements.some((st) =>
-        matchingReqs.some(
-          (req) =>
-            req.status !== "missing" &&
-            req.evidence.some(
-              (ev) =>
-                ev.startOffset < st.evidence.endOffset &&
-                ev.endOffset > st.evidence.startOffset
-            )
-        )
-      );
-    });
+      ).size > 1;
+
+    const hasConflict =
+      hasBudgetSplitInConfirmed ||
+      hasDeadlineSplitInConfirmed ||
+      contradictions.some((c) => {
+        const conflictText = `${c.summary} ${c.explanation}`;
+        if (
+          def.id === "deadline" &&
+          /\b(?:deadline|timeline|delivery|days?|weeks?|months?|schedule)\b/i.test(
+            conflictText
+          )
+        ) {
+          return true;
+        }
+        if (def.id === "budget" && /\bbudget\b/i.test(conflictText)) {
+          return true;
+        }
+        return c.statements.some((st) =>
+          matchingReqs.some(
+            (req) =>
+              req.status !== "missing" &&
+              req.evidence.some(
+                (ev) =>
+                  ev.startOffset < st.evidence.endOffset &&
+                  ev.endOffset > st.evidence.startOffset
+              )
+          )
+        );
+      });
 
     if (hasConflict) {
       return {
@@ -181,7 +215,7 @@ export function buildPhase5Readiness(
         const combinedPagesText = `${rawText ?? ""} ${confirmedSignals
           .map(
             (s) =>
-              `${s.title} ${s.description} ${s.status !== "missing" ? s.evidence.map((e) => e.quote).join(" ") : ""}`
+              `${s.title} ${s.description} ${s.evidence.map((e) => e.quote).join(" ")}`
           )
           .join(" ")}`;
         const countPattern =

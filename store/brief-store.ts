@@ -105,6 +105,75 @@ function cloneBrief(brief: ProjectBrief): ProjectBrief {
   return structuredClone(brief);
 }
 
+/**
+ * Ensures manually edited or removed items from `confirmedRequirements` never stay
+ * under verified `confirmedScope` with `client_stated` attribution.
+ */
+function syncScopeLockWithConfirmedRequirements(
+  updated: ProjectBrief,
+  originalBrief?: ProjectBrief
+): void {
+  const baselineConfirmedScope =
+    originalBrief?.scopeOfWork.confirmedScope ?? updated.scopeOfWork.confirmedScope;
+  const baselinePendingApproval = (
+    originalBrief?.scopeOfWork.pendingClientApproval ??
+    updated.scopeOfWork.pendingClientApproval
+  ).filter((item) => !item.id.startsWith("edited-scope-"));
+
+  const activeByReqId = new Map<string, BriefListItem>();
+  for (const item of updated.confirmedRequirements) {
+    for (const reqId of item.linkedRequirementIds) {
+      activeByReqId.set(reqId, item);
+    }
+  }
+
+  const nextConfirmedScope: BriefListItem[] = [];
+  const editedPendingItems: BriefListItem[] = [];
+  const seenEditedItemIds = new Set<string>();
+
+  for (const scopeItem of baselineConfirmedScope) {
+    if (scopeItem.linkedRequirementIds.length === 0) {
+      nextConfirmedScope.push(scopeItem);
+      continue;
+    }
+
+    const linkedEntries = scopeItem.linkedRequirementIds
+      .map((reqId) => activeByReqId.get(reqId))
+      .filter((entry): entry is BriefListItem => entry !== undefined);
+
+    if (linkedEntries.length === 0) {
+      continue;
+    }
+
+    const editedMatch = linkedEntries.find(
+      (entry) => entry.isEdited || entry.sourceType === "user_edited"
+    );
+
+    if (!editedMatch) {
+      nextConfirmedScope.push(scopeItem);
+    } else if (!seenEditedItemIds.has(editedMatch.id)) {
+      seenEditedItemIds.add(editedMatch.id);
+      editedPendingItems.push({
+        id: `edited-scope-${editedMatch.id}`,
+        text: editedMatch.text,
+        originalGeneratedText: editedMatch.originalGeneratedText,
+        sourceType: "user_edited",
+        isEdited: true,
+        linkedRequirementIds: [...editedMatch.linkedRequirementIds],
+        note: editedMatch.note
+          ? `${editedMatch.note} — Modified in brief; requires client confirmation before locking scope.`
+          : "Modified in brief — requires client confirmation before locking scope.",
+      });
+    }
+  }
+
+  updated.scopeOfWork.confirmedScope = nextConfirmedScope;
+  updated.scopeOfWork.pendingClientApproval = [
+    ...baselinePendingApproval,
+    ...editedPendingItems,
+  ];
+}
+
 function getBriefListRef(
   brief: ProjectBrief,
   listKey: EditableBriefListKey
@@ -356,6 +425,10 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
       })
     );
 
+    if (listKey === "confirmedRequirements") {
+      syncScopeLockWithConfirmedRequirements(updated, originalBrief);
+    }
+
     set({
       editedBrief: updated,
       hasManualEdits: true,
@@ -364,11 +437,16 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
 
   removeBriefListItem: (listKey, itemId) => {
     const current = get().editedBrief;
+    const originalBrief = get().analysisResult?.brief;
     if (!current) return;
 
     const updated = cloneBrief(current);
     const targetList = getBriefListRef(updated, listKey);
     targetList.setItems(targetList.items.filter((item) => item.id !== itemId));
+
+    if (listKey === "confirmedRequirements") {
+      syncScopeLockWithConfirmedRequirements(updated, originalBrief);
+    }
 
     set({
       editedBrief: updated,
@@ -380,6 +458,12 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
     const current = get().editedBrief;
     const trimmed = text.trim();
     if (!current || !trimmed) return;
+
+    const normalized = trimmed.toLowerCase();
+    const alreadyExists = current.scopeOfWork.userProposedAdditions.some(
+      (item) => item.text.trim().toLowerCase() === normalized
+    );
+    if (alreadyExists) return;
 
     const updated = cloneBrief(current);
     const addition: BriefListItem = {

@@ -41,7 +41,7 @@ function spansOverlap(a: EvidenceQuote, b: EvidenceQuote): boolean {
   return a.startOffset < b.endOffset && a.endOffset > b.startOffset;
 }
 
-function looksLikeDistinctProjectMilestones(
+export function looksLikeDistinctProjectMilestones(
   quotes: readonly EvidenceQuote[]
 ): boolean {
   if (quotes.length < 2) return false;

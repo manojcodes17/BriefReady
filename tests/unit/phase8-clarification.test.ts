@@ -188,11 +188,15 @@ describe("Phase 8 clarification workflow — prioritization, deduplication, and 
     const budgetQuestions = result.questions.filter((q) =>
       /budget/i.test(`${q.question} ${q.category}`)
     );
-    const conflictQuestions = result.questions.filter((q) =>
-      q.question.startsWith('Regarding "Potential conflict:')
+    const conflictQuestions = result.questions.filter(
+      (q) =>
+        q.question.includes("mentions two budget figures") ||
+        q.question.includes("final delivery")
     );
 
     expect(conflictQuestions).toHaveLength(2);
+    expect(conflictQuestions[0]?.question).not.toContain("Potential conflict:");
+    expect(conflictQuestions[1]?.question).not.toContain("Potential conflict:");
     expect(
       conflictQuestions.find((q) => q.category === "budget")?.impactArea
     ).toBe("cost");
