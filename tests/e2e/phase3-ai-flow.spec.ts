@@ -911,4 +911,139 @@ test.describe("Phase 3 live intake workflow (mocked /api/analyze integration)", 
     await page.getByRole("checkbox", { name: /Customer login/i }).click();
     await expect(page.getByText("1 of 3 completed")).toBeVisible();
   });
+
+  test("supports inline requirement editing, notes, evidence review, item removal, and draft reset inside BriefEditor while keeping conflicting budgets and deadlines unresolved", async ({
+    page,
+  }) => {
+    const requestText =
+      "We need customer login. Our budget is ₹25,000. Wait, our budget is ₹60,000. Complete within three days, or final delivery next month.";
+    const checkedAt = "2026-12-20T16:35:00.000Z";
+    const sLogin = requestText.indexOf("customer login");
+
+    const base = createMockedGeminiApiResult(requestText);
+    const conflictBriefResult = {
+      ...base,
+      requirements: [
+        {
+          id: "req-login",
+          category: "functional",
+          title: "Customer login",
+          description: "Provide customer login workflow.",
+          status: "confirmed",
+          sourceType: "client_stated",
+          humanReviewStatus: "pending_review",
+          evidence: [
+            {
+              quote: "customer login",
+              startOffset: sLogin,
+              endOffset: sLogin + "customer login".length,
+              matchType: "exact",
+              occurrenceIndex: 0,
+            },
+          ],
+          verification: { status: "verified", checkedAt },
+        },
+      ],
+      brief: {
+        ...base.brief,
+        confirmedRequirements: [
+          {
+            id: "conf-req-1",
+            text: 'Customer login: Provide customer login workflow. (Source quote: "customer login")',
+            originalGeneratedText:
+              'Customer login: Provide customer login workflow. (Source quote: "customer login")',
+            sourceType: "client_stated",
+            isEdited: false,
+            linkedRequirementIds: ["req-login"],
+          },
+        ],
+        budget: {
+          value:
+            "To be confirmed. Potential budget conflict detected — clarify agreed budget ceiling before locking commercial terms.",
+          originalGeneratedValue:
+            "To be confirmed. Potential budget conflict detected — clarify agreed budget ceiling before locking commercial terms.",
+          sourceType: "ai_suggested",
+          isEdited: false,
+          linkedRequirementIds: [],
+        },
+        timeline: {
+          value:
+            "To be confirmed. Potential timeline conflict detected — confirm final milestone and launch dates before locking schedule.",
+          originalGeneratedValue:
+            "To be confirmed. Potential timeline conflict detected — confirm final milestone and launch dates before locking schedule.",
+          sourceType: "ai_suggested",
+          isEdited: false,
+          linkedRequirementIds: [],
+        },
+      },
+      deliverables: [
+        {
+          id: "del-1",
+          title: "Customer login",
+          description: "Provide customer login workflow.",
+          supportingRequirementId: "req-login",
+          supportingQuote: "customer login",
+          sourceType: "client_stated",
+          completed: false,
+        },
+      ],
+    };
+
+    await page.route("**/api/analyze", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ result: conflictBriefResult }),
+      });
+    });
+
+    await page.goto("/");
+    await page.getByLabel("Client project request").fill(requestText);
+    await page.getByRole("button", { name: "Analyze Brief" }).click();
+    await expect(page).toHaveURL(/\/review$/);
+
+    await page.getByRole("link", { name: "Open Project Brief" }).click();
+    await expect(page).toHaveURL(/\/brief$/);
+
+    // Conflicting budget and timeline must remain unresolved
+    await expect(page.getByLabel("Budget")).toHaveValue(/Potential budget conflict/i);
+    await expect(page.getByLabel("Timeline")).toHaveValue(/Potential timeline conflict/i);
+
+    // Inspect inline supporting evidence right inside BriefEditor
+    await page.getByRole("button", { name: "Evidence" }).first().click();
+    await expect(page.getByText(/Verified client quotation:/i)).toBeVisible();
+
+    // Edit confirmed requirement description + add note -> attribution updates cleanly
+    await page
+      .getByRole("button", { name: /Edit item Customer login:/i })
+      .click();
+    await page
+      .getByLabel(/Item text/i)
+      .fill("Customer login with email verification");
+    await page
+      .getByLabel(/Developer or client note/i)
+      .fill("Verify SMTP provider before sprint 1");
+    await page.getByRole("button", { name: "Save item" }).click();
+
+    await expect(
+      page.getByText("Customer login with email verification")
+    ).toBeVisible();
+    await expect(
+      page.getByText("Note: Verify SMTP provider before sprint 1")
+    ).toBeVisible();
+    await expect(page.getByText("Modified", { exact: true })).toBeVisible();
+
+    // Remove the item and reset draft to restore original verified item
+    await page
+      .getByRole("button", { name: /Remove item Customer login with email verification/i })
+      .click();
+    await expect(
+      page.getByText("No confirmed requirements verified yet.")
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Reset draft" }).click();
+    await expect(
+      page.getByText(/Provide customer login workflow/i).first()
+    ).toBeVisible();
+  });
 });

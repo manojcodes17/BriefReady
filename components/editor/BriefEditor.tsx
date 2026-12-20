@@ -1,11 +1,23 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
+import { Check, PencilLine, Quote, Trash2, X } from "lucide-react";
 import { SourceLabel } from "@/components/shared/SourceLabel";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
-import type { EditableBriefSectionKey } from "@/store/brief-store";
-import type { BriefListItem, BriefSectionContent, ProjectBrief } from "@/types/brief";
+import type {
+  EditableBriefListKey,
+  EditableBriefSectionKey,
+} from "@/store/brief-store";
+import type {
+  BriefListItem,
+  BriefSectionContent,
+  EvidenceQuote,
+  ProjectBrief,
+  Requirement,
+} from "@/types/brief";
 
 interface EditableTextSectionProps {
   sectionKey: EditableBriefSectionKey;
@@ -50,14 +62,207 @@ function EditableTextSection({
   );
 }
 
-function ReadOnlyBriefList({
+function getLinkedEvidenceForItem(
+  item: BriefListItem,
+  requirements: readonly Requirement[]
+): EvidenceQuote[] {
+  if (item.linkedRequirementIds.length === 0 || requirements.length === 0) {
+    return [];
+  }
+  const quotes: EvidenceQuote[] = [];
+  for (const req of requirements) {
+    if (
+      item.linkedRequirementIds.includes(req.id) &&
+      req.status !== "missing"
+    ) {
+      quotes.push(...req.evidence);
+    }
+  }
+  return quotes;
+}
+
+function EditableBriefListRow({
+  item,
+  listKey,
+  requirements,
+  onUpdateListItem,
+  onRemoveListItem,
+}: {
+  item: BriefListItem;
+  listKey: EditableBriefListKey;
+  requirements: readonly Requirement[];
+  onUpdateListItem: (
+    listKey: EditableBriefListKey,
+    itemId: string,
+    nextText: string,
+    nextNote?: string
+  ) => void;
+  onRemoveListItem: (listKey: EditableBriefListKey, itemId: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [showEvidence, setShowEvidence] = useState(false);
+  const [draftText, setDraftText] = useState(item.text);
+  const [draftNote, setDraftNote] = useState(item.note ?? "");
+  const textId = useId();
+  const noteId = useId();
+
+  const evidenceQuotes = getLinkedEvidenceForItem(item, requirements);
+
+  function handleSave() {
+    if (!draftText.trim()) return;
+    onUpdateListItem(listKey, item.id, draftText, draftNote);
+    setEditing(false);
+  }
+
+  function handleCancel() {
+    setDraftText(item.text);
+    setDraftNote(item.note ?? "");
+    setEditing(false);
+  }
+
+  return (
+    <li className="space-y-2 rounded-lg border border-border bg-background/50 px-3.5 py-2.5 text-sm">
+      {editing ? (
+        <div className="space-y-2.5">
+          <div className="space-y-1">
+            <label htmlFor={textId} className="text-xs font-medium text-muted-foreground">
+              Item text (editing changes Client stated to User edited)
+            </label>
+            <Textarea
+              id={textId}
+              value={draftText}
+              onChange={(event) => setDraftText(event.target.value)}
+              rows={2}
+              className="min-h-16 border-input bg-card px-3 py-2 text-sm text-foreground"
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor={noteId} className="text-xs font-medium text-muted-foreground">
+              Developer or client note (optional)
+            </label>
+            <Input
+              id={noteId}
+              value={draftNote}
+              onChange={(event) => setDraftNote(event.target.value)}
+              placeholder="e.g., Clarify field validation rules"
+              className="min-h-9 border-input bg-card text-xs text-foreground"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleCancel}
+              className="min-h-8 gap-1 text-xs"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              disabled={!draftText.trim()}
+              onClick={handleSave}
+              className="min-h-8 gap-1 text-xs"
+            >
+              <Check className="size-3.5" aria-hidden="true" />
+              Save item
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-foreground">{item.text}</p>
+              {item.note && (
+                <p className="text-xs text-muted-foreground">Note: {item.note}</p>
+              )}
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              <SourceLabel sourceType={item.sourceType} />
+              {item.isEdited && (
+                <span className="text-xs text-primary">Modified</span>
+              )}
+              {evidenceQuotes.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={showEvidence}
+                  onClick={() => setShowEvidence((prev) => !prev)}
+                  className="min-h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  <Quote className="size-3 text-primary" aria-hidden="true" />
+                  <span>Evidence</span>
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Edit item ${item.text}`}
+                onClick={() => {
+                  setDraftText(item.text);
+                  setDraftNote(item.note ?? "");
+                  setEditing(true);
+                }}
+                className="min-h-8 px-2 text-muted-foreground hover:text-foreground"
+              >
+                <PencilLine className="size-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Remove item ${item.text}`}
+                onClick={() => onRemoveListItem(listKey, item.id)}
+                className="min-h-8 px-2 text-muted-foreground hover:text-status-missing"
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
+          {showEvidence && evidenceQuotes.length > 0 && (
+            <div className="rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">
+                Verified client quotation
+                {evidenceQuotes.length > 1 ? "s" : ""}:{" "}
+              </span>
+              {evidenceQuotes.map((q) => `"${q.quote}"`).join(" · ")}
+            </div>
+          )}
+        </>
+      )}
+    </li>
+  );
+}
+
+function EditableBriefList({
   heading,
+  listKey,
   items,
   emptyFallback,
+  requirements,
+  onUpdateListItem,
+  onRemoveListItem,
 }: {
   heading: string;
+  listKey: EditableBriefListKey;
   items: readonly BriefListItem[];
   emptyFallback: string;
+  requirements: readonly Requirement[];
+  onUpdateListItem: (
+    listKey: EditableBriefListKey,
+    itemId: string,
+    nextText: string,
+    nextNote?: string
+  ) => void;
+  onRemoveListItem: (listKey: EditableBriefListKey, itemId: string) => void;
 }) {
   return (
     <section className="space-y-2.5">
@@ -69,13 +274,14 @@ function ReadOnlyBriefList({
       ) : (
         <ul className="space-y-2">
           {items.map((item) => (
-            <li
+            <EditableBriefListRow
               key={item.id}
-              className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border bg-background/50 px-3.5 py-2.5 text-sm"
-            >
-              <span className="text-foreground">{item.text}</span>
-              <SourceLabel sourceType={item.sourceType} />
-            </li>
+              item={item}
+              listKey={listKey}
+              requirements={requirements}
+              onUpdateListItem={onUpdateListItem}
+              onRemoveListItem={onRemoveListItem}
+            />
           ))}
         </ul>
       )}
@@ -85,10 +291,24 @@ function ReadOnlyBriefList({
 
 interface BriefEditorProps {
   brief: ProjectBrief;
+  requirements?: readonly Requirement[];
   onUpdateSection: (section: EditableBriefSectionKey, value: string) => void;
+  onUpdateListItem: (
+    listKey: EditableBriefListKey,
+    itemId: string,
+    nextText: string,
+    nextNote?: string
+  ) => void;
+  onRemoveListItem: (listKey: EditableBriefListKey, itemId: string) => void;
 }
 
-export function BriefEditor({ brief, onUpdateSection }: BriefEditorProps) {
+export function BriefEditor({
+  brief,
+  requirements = [],
+  onUpdateSection,
+  onUpdateListItem,
+  onRemoveListItem,
+}: BriefEditorProps) {
   return (
     <div className="space-y-8 rounded-xl border border-border bg-card p-6 sm:p-8">
       <div className="space-y-1">
@@ -99,8 +319,9 @@ export function BriefEditor({ brief, onUpdateSection }: BriefEditorProps) {
           Structured project brief
         </h2>
         <p className="text-sm text-muted-foreground">
-          Edit any section below. Manual changes update source attribution to
-          User edited so unverified edits are never mistaken for verified client
+          Edit any section or requirement item below, add clarification notes, or
+          inspect supporting evidence. Manual changes switch attribution to User
+          edited so unverified edits are never mistaken for verified client
           quotations.
         </p>
       </div>
@@ -114,16 +335,24 @@ export function BriefEditor({ brief, onUpdateSection }: BriefEditorProps) {
         onChange={onUpdateSection}
       />
 
-      <ReadOnlyBriefList
+      <EditableBriefList
         heading="Project objectives"
+        listKey="objectives"
         items={brief.objectives}
         emptyFallback="To be confirmed."
+        requirements={requirements}
+        onUpdateListItem={onUpdateListItem}
+        onRemoveListItem={onRemoveListItem}
       />
 
-      <ReadOnlyBriefList
+      <EditableBriefList
         heading="Confirmed requirements"
+        listKey="confirmedRequirements"
         items={brief.confirmedRequirements}
         emptyFallback="No confirmed requirements verified yet."
+        requirements={requirements}
+        onUpdateListItem={onUpdateListItem}
+        onRemoveListItem={onRemoveListItem}
       />
 
       <Separator />
@@ -165,28 +394,44 @@ export function BriefEditor({ brief, onUpdateSection }: BriefEditorProps) {
       <Separator />
 
       <div className="grid gap-6 md:grid-cols-2">
-        <ReadOnlyBriefList
+        <EditableBriefList
           heading="Client responsibilities"
+          listKey="clientResponsibilities"
           items={brief.responsibilities.client}
           emptyFallback="To be confirmed."
+          requirements={requirements}
+          onUpdateListItem={onUpdateListItem}
+          onRemoveListItem={onRemoveListItem}
         />
-        <ReadOnlyBriefList
+        <EditableBriefList
           heading="Developer responsibilities"
+          listKey="developerResponsibilities"
           items={brief.responsibilities.developer}
           emptyFallback="To be confirmed."
+          requirements={requirements}
+          onUpdateListItem={onUpdateListItem}
+          onRemoveListItem={onRemoveListItem}
         />
       </div>
 
-      <ReadOnlyBriefList
+      <EditableBriefList
         heading="Acceptance criteria"
+        listKey="acceptanceCriteria"
         items={brief.acceptanceCriteria}
         emptyFallback="To be confirmed."
+        requirements={requirements}
+        onUpdateListItem={onUpdateListItem}
+        onRemoveListItem={onRemoveListItem}
       />
 
-      <ReadOnlyBriefList
+      <EditableBriefList
         heading="Items to be confirmed"
+        listKey="itemsToBeConfirmed"
         items={brief.itemsToBeConfirmed}
         emptyFallback="No open items remaining."
+        requirements={requirements}
+        onUpdateListItem={onUpdateListItem}
+        onRemoveListItem={onRemoveListItem}
       />
     </div>
   );

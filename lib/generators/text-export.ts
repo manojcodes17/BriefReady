@@ -87,7 +87,11 @@ export function formatDeliverablesChecklistText(
     const checked = progress[item.id] ?? item.completed;
     return `- [${checked ? "x" : " "}] ${item.title} — ${item.description} (Evidence: "${item.supportingQuote}")`;
   });
-  return ["# Confirmed Deliverables Checklist", ...lines].join("\n");
+  return [
+    "# Confirmed Deliverables Checklist",
+    "Note: Checked items record user-tracked task progress, not client sign-off.",
+    ...lines,
+  ].join("\n");
 }
 
 export function formatClarificationQuestionsText(

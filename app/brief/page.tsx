@@ -23,6 +23,8 @@ export default function BriefPage() {
   const checklistProgress = useBriefStore((state) => state.checklistProgress);
   const hasManualEdits = useBriefStore((state) => state.hasManualEdits);
   const updateBriefSection = useBriefStore((state) => state.updateBriefSection);
+  const updateBriefListItem = useBriefStore((state) => state.updateBriefListItem);
+  const removeBriefListItem = useBriefStore((state) => state.removeBriefListItem);
   const addUserProposedAddition = useBriefStore(
     (state) => state.addUserProposedAddition
   );
@@ -92,7 +94,10 @@ export default function BriefPage() {
 
           <BriefEditor
             brief={editedBrief}
+            requirements={analysisResult.requirements}
             onUpdateSection={updateBriefSection}
+            onUpdateListItem={updateBriefListItem}
+            onRemoveListItem={removeBriefListItem}
           />
 
           <ScopeLockPanel

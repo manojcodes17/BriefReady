@@ -22,6 +22,14 @@ export type EditableBriefSectionKey =
   | "hostingAndDeployment"
   | "revisionExpectations";
 
+export type EditableBriefListKey =
+  | "objectives"
+  | "confirmedRequirements"
+  | "acceptanceCriteria"
+  | "itemsToBeConfirmed"
+  | "clientResponsibilities"
+  | "developerResponsibilities";
+
 export interface BriefStoreState {
   rawRequest: string;
   analysisStatus: AnalysisLifecycleStatus;
@@ -51,6 +59,13 @@ export interface BriefStoreActions {
   setStatusFilter: (filter: RequirementStatus | "all") => void;
   setCategoryFilter: (category: string) => void;
   updateBriefSection: (section: EditableBriefSectionKey, value: string) => void;
+  updateBriefListItem: (
+    listKey: EditableBriefListKey,
+    itemId: string,
+    nextText: string,
+    nextNote?: string
+  ) => void;
+  removeBriefListItem: (listKey: EditableBriefListKey, itemId: string) => void;
   addUserProposedAddition: (text: string, note?: string) => void;
   removeUserProposedAddition: (id: string) => void;
   toggleDeliverable: (deliverableId: string) => void;
@@ -77,6 +92,59 @@ const initialState: BriefStoreState = {
 
 function cloneBrief(brief: ProjectBrief): ProjectBrief {
   return structuredClone(brief);
+}
+
+function getBriefListRef(
+  brief: ProjectBrief,
+  listKey: EditableBriefListKey
+): {
+  items: BriefListItem[];
+  setItems: (next: BriefListItem[]) => void;
+} {
+  switch (listKey) {
+    case "objectives":
+      return {
+        items: brief.objectives,
+        setItems: (next) => {
+          brief.objectives = next;
+        },
+      };
+    case "confirmedRequirements":
+      return {
+        items: brief.confirmedRequirements,
+        setItems: (next) => {
+          brief.confirmedRequirements = next;
+        },
+      };
+    case "acceptanceCriteria":
+      return {
+        items: brief.acceptanceCriteria,
+        setItems: (next) => {
+          brief.acceptanceCriteria = next;
+        },
+      };
+    case "itemsToBeConfirmed":
+      return {
+        items: brief.itemsToBeConfirmed,
+        setItems: (next) => {
+          brief.itemsToBeConfirmed = next;
+        },
+      };
+    case "clientResponsibilities":
+      return {
+        items: brief.responsibilities.client,
+        setItems: (next) => {
+          brief.responsibilities.client = next;
+        },
+      };
+    case "developerResponsibilities":
+      return {
+        items: brief.responsibilities.developer,
+        setItems: (next) => {
+          brief.responsibilities.developer = next;
+        },
+      };
+  }
 }
 
 /**
@@ -221,6 +289,66 @@ export const useBriefStore = create<BriefStore>((set, get) => ({
         ? "user_edited"
         : originalSectionSource,
     };
+
+    set({
+      editedBrief: updated,
+      hasManualEdits: true,
+    });
+  },
+
+  updateBriefListItem: (listKey, itemId, nextText, nextNote) => {
+    const current = get().editedBrief;
+    const originalBrief = get().analysisResult?.brief;
+    if (!current) return;
+
+    const trimmedText = nextText.trim();
+    if (!trimmedText) return;
+
+    const updated = cloneBrief(current);
+    const targetList = getBriefListRef(updated, listKey);
+    const originalItems = originalBrief
+      ? getBriefListRef(originalBrief, listKey).items
+      : [];
+
+    const nextItems = targetList.items.map((item) => {
+      if (item.id !== itemId) return item;
+      const originalSource =
+        originalItems.find((orig) => orig.id === itemId)?.sourceType ??
+        item.sourceType;
+      const textChanged = trimmedText !== item.originalGeneratedText;
+      const cleanedNote = nextNote !== undefined ? nextNote.trim() : item.note;
+
+      return {
+        ...item,
+        text: trimmedText,
+        isEdited: textChanged,
+        sourceType: textChanged ? ("user_edited" as const) : originalSource,
+        ...(cleanedNote ? { note: cleanedNote } : { note: undefined }),
+      };
+    });
+
+    targetList.setItems(
+      nextItems.map((entry) => {
+        if (entry.note !== undefined) return entry;
+        const copy = { ...entry };
+        delete copy.note;
+        return copy;
+      })
+    );
+
+    set({
+      editedBrief: updated,
+      hasManualEdits: true,
+    });
+  },
+
+  removeBriefListItem: (listKey, itemId) => {
+    const current = get().editedBrief;
+    if (!current) return;
+
+    const updated = cloneBrief(current);
+    const targetList = getBriefListRef(updated, listKey);
+    targetList.setItems(targetList.items.filter((item) => item.id !== itemId));
 
     set({
       editedBrief: updated,
