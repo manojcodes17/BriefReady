@@ -54,20 +54,45 @@ test.describe("BriefReady Phase 2 UI/UX verification", () => {
       );
     }
 
+    const footer = page.locator("footer");
     await expect(
-      page.getByText("Team HexaNexus", { exact: false })
+      footer.getByText("BriefReady", { exact: true })
     ).toBeVisible();
     await expect(
-      page.getByText("Team HexaNexus (pending final confirmation)")
+      footer.getByText(
+        "Evidence-backed requirement extraction and project brief drafting for developers and freelancers."
+      )
+    ).toBeVisible();
+    await expect(
+      footer.getByText("Google Gemini (a third-party AI provider)", {
+        exact: false,
+      })
+    ).toBeVisible();
+    await expect(
+      footer.getByText(
+        "Core principle: AI proposes. Code verifies. Humans approve."
+      )
+    ).toBeVisible();
+    await expect(
+      footer.getByText("Team HexaNexus", { exact: false })
+    ).toBeVisible();
+    await expect(
+      footer.getByText("Team HexaNexus (pending final confirmation)")
     ).toHaveCount(0);
-    await expect(
-      page
-        .getByText(
-          "Google Gemini (a third-party AI provider)",
-          { exact: false }
-        )
-        .first()
-    ).toBeVisible();
+    await expect(footer.locator("nav")).toHaveCount(0);
+    await expect(footer.locator("a")).toHaveCount(0);
+
+    const primaryNav = page.getByRole("navigation", { name: "Primary" });
+    for (const label of [
+      "Intake",
+      "How It Works",
+      "Features",
+      "Review",
+      "Brief",
+      "Questions",
+    ]) {
+      await expect(primaryNav.getByRole("link", { name: label })).toBeVisible();
+    }
 
     expect(consoleErrors).toEqual([]);
   });
@@ -86,9 +111,18 @@ test.describe("BriefReady Phase 2 UI/UX verification", () => {
       name: "Open navigation menu",
     });
     await menuToggle.click();
-    await expect(
-      page.getByRole("navigation", { name: "Mobile navigation" })
-    ).toBeVisible();
+    const mobileNav = page.getByRole("navigation", { name: "Mobile navigation" });
+    await expect(mobileNav).toBeVisible();
+    for (const label of [
+      "Intake",
+      "How It Works",
+      "Features",
+      "Review",
+      "Brief",
+      "Questions",
+    ]) {
+      await expect(mobileNav.getByRole("link", { name: label })).toBeVisible();
+    }
     await page.keyboard.press("Escape");
     await expect(
       page.getByRole("navigation", { name: "Mobile navigation" })
