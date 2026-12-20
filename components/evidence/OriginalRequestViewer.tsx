@@ -206,7 +206,7 @@ export function OriginalRequestViewer({
               <FileText className="size-4" aria-hidden="true" />
             </span>
             <div>
-              <CardTitle className="font-heading text-lg text-foreground">
+              <CardTitle as="h2" className="font-heading text-lg text-foreground">
                 Original client request
               </CardTitle>
               <CardDescription className="text-xs text-muted-foreground">

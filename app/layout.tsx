@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import { MotionProvider } from "@/components/animations/MotionProvider";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { UnsavedWorkGuard } from "@/components/shared/UnsavedWorkGuard";
 import "./globals.css";
 
 const spaceGrotesk = localFont({
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Skip to main content
         </a>
         <MotionProvider>
+          <UnsavedWorkGuard />
           <SiteHeader />
           <main id="main-content" tabIndex={-1} className="flex-1">
             {children}

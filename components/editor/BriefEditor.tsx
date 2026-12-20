@@ -174,7 +174,7 @@ function EditableBriefListRow({
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1 space-y-1">
               <p className="break-words text-foreground">{item.text}</p>
               {listKey === "confirmedRequirements" &&
@@ -191,7 +191,7 @@ function EditableBriefListRow({
               )}
             </div>
 
-            <div className="flex max-w-full flex-wrap items-center gap-1.5">
+            <div className="flex max-w-full flex-wrap items-center gap-1.5 sm:shrink-0">
               <SourceLabel sourceType={item.sourceType} />
               {item.isEdited && (
                 <span className="text-xs text-primary">Modified</span>

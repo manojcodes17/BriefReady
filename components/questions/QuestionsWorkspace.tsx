@@ -392,7 +392,7 @@ export function QuestionsWorkspace({
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <MessageSquare className="size-4 text-primary" aria-hidden="true" />
-              <CardTitle className="font-heading text-lg text-foreground">
+              <CardTitle as="h2" className="font-heading text-lg text-foreground">
                 Client-ready clarification message
               </CardTitle>
               {isClientMessageEdited && (

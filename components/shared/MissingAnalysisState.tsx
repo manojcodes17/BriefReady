@@ -33,7 +33,7 @@ export function MissingAnalysisState({
             <FileWarning className="size-5" aria-hidden="true" />
           </span>
           <div>
-            <CardTitle className="font-heading text-xl text-foreground">
+            <CardTitle as="h2" className="font-heading text-xl text-foreground">
               {pageTitle}
             </CardTitle>
             <CardDescription className="text-sm text-muted-foreground">

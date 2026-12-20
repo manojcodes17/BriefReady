@@ -44,7 +44,7 @@ export function DeliverablesChecklist({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <ClipboardCheck className="size-4 text-primary" aria-hidden="true" />
-            <CardTitle className="font-heading text-lg text-foreground">
+            <CardTitle as="h2" className="font-heading text-lg text-foreground">
               Deliverables checklist
             </CardTitle>
           </div>

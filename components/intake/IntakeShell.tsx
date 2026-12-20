@@ -149,7 +149,7 @@ export function IntakeShell() {
     >
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
-          <CardTitle className="font-heading text-xl text-foreground">
+          <CardTitle as="h2" className="font-heading text-xl text-foreground">
             Paste client project request
           </CardTitle>
           <CardDescription className="text-sm text-muted-foreground">

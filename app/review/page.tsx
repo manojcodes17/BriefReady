@@ -205,6 +205,7 @@ export default function ReviewPage() {
         </div>
       ) : (
         <div className="space-y-3">
+          <h2 className="visually-hidden">Extracted requirements</h2>
           {filteredRequirements.map((req) => (
             <RequirementCard
               key={req.id}
