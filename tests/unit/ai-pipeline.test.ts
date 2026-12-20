@@ -238,7 +238,7 @@ describe("Phase 5 verified Gemini AI pipeline safety & candidate mapping (mocked
     expect(result.requirements[0]?.status).toBe("missing");
     expect(result.ambiguities).toHaveLength(0);
     expect(
-      result.warnings.some((w) => w.includes("Conservative quotation guard rejected"))
+      result.warnings.some((w) => w.includes("Quotation check excluded"))
     ).toBe(true);
   });
 

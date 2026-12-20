@@ -176,13 +176,22 @@ function EditableBriefListRow({
         <>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-foreground">{item.text}</p>
+              <p className="break-words text-foreground">{item.text}</p>
+              {listKey === "confirmedRequirements" &&
+                (item.isEdited || item.sourceType === "user_edited") && (
+                  <p className="break-words text-xs font-medium text-status-unclear">
+                    Awaiting client approval — modified from verified client
+                    wording (original verified item stays in Deliverables).
+                  </p>
+                )}
               {item.note && (
-                <p className="text-xs text-muted-foreground">Note: {item.note}</p>
+                <p className="break-words text-xs text-muted-foreground">
+                  Note: {item.note}
+                </p>
               )}
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            <div className="flex max-w-full flex-wrap items-center gap-1.5">
               <SourceLabel sourceType={item.sourceType} />
               {item.isEdited && (
                 <span className="text-xs text-primary">Modified</span>
@@ -210,7 +219,7 @@ function EditableBriefListRow({
                   setDraftNote(item.note ?? "");
                   setEditing(true);
                 }}
-                className="min-h-8 px-2 text-muted-foreground hover:text-foreground"
+                className="min-h-9 min-w-9 px-2 text-muted-foreground hover:text-foreground"
               >
                 <PencilLine className="size-3.5" aria-hidden="true" />
               </Button>
@@ -220,7 +229,7 @@ function EditableBriefListRow({
                 size="sm"
                 aria-label={`Remove item ${item.text}`}
                 onClick={() => onRemoveListItem(listKey, item.id)}
-                className="min-h-8 px-2 text-muted-foreground hover:text-status-missing"
+                className="min-h-9 min-w-9 px-2 text-muted-foreground hover:text-status-missing"
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
               </Button>
@@ -228,12 +237,22 @@ function EditableBriefListRow({
           </div>
 
           {showEvidence && evidenceQuotes.length > 0 && (
-            <div className="rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">
-                Verified client quotation
-                {evidenceQuotes.length > 1 ? "s" : ""}:{" "}
-              </span>
-              {evidenceQuotes.map((q) => `"${q.quote}"`).join(" · ")}
+            <div className="space-y-1.5 break-words rounded-md border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+              {item.isEdited && (
+                <p>
+                  <span className="font-medium text-foreground">
+                    Original verified wording:{" "}
+                  </span>
+                  {item.originalGeneratedText}
+                </p>
+              )}
+              <p>
+                <span className="font-medium text-foreground">
+                  Verified client quotation
+                  {evidenceQuotes.length > 1 ? "s" : ""}:{" "}
+                </span>
+                {evidenceQuotes.map((q) => `"${q.quote}"`).join(" · ")}
+              </p>
             </div>
           )}
         </>
@@ -264,11 +283,22 @@ function EditableBriefList({
   ) => void;
   onRemoveListItem: (listKey: EditableBriefListKey, itemId: string) => void;
 }) {
+  const hasEditedItems =
+    listKey === "confirmedRequirements" &&
+    items.some((item) => item.isEdited || item.sourceType === "user_edited");
+
   return (
     <section className="space-y-2.5">
       <h3 className="font-heading text-base font-semibold text-foreground">
         {heading}
       </h3>
+      {hasEditedItems && (
+        <p className="rounded-lg border border-status-unclear-border bg-status-unclear-bg/40 px-3.5 py-2 text-xs leading-relaxed text-status-unclear">
+          Modified items marked User edited are listed under Pending client
+          approval below until confirmed by the client, while Deliverables retain
+          original verified client wording.
+        </p>
+      )}
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{emptyFallback}</p>
       ) : (
@@ -310,7 +340,7 @@ export function BriefEditor({
   onRemoveListItem,
 }: BriefEditorProps) {
   return (
-    <div className="space-y-8 rounded-xl border border-border bg-card p-6 sm:p-8">
+    <div className="min-w-0 space-y-8 rounded-xl border border-border bg-card p-4 sm:p-6 lg:p-8">
       <div className="space-y-1">
         <p className="text-xs font-medium text-primary">
           Project category: {brief.projectType}

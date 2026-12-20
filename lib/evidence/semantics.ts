@@ -572,10 +572,10 @@ export function verifyCandidateSemantics(
         isConditional: false,
         reason: hasVerifiedPageCount
           ? "Explicit numeric/spelled page count verified against client quotation and promoted to confirmed scope."
-          : "Concrete verifiable specification passed deterministic quote and semantic checks.",
+          : "Concrete specification verified directly against client wording.",
         semanticNote: hasVerifiedPageCount
           ? "Explicit page count verified (any unstated individual page names remain tracked separately for clarification)."
-          : "Deterministic verification passed: concrete evidence supports extracted requirement.",
+          : "Evidence verification passed: verified client wording supports this requirement.",
       };
     }
 
@@ -601,6 +601,6 @@ export function verifyCandidateSemantics(
     reason:
       "Verified verbatim/normalized client quotation passed negation, conditionality, numeric, and semantic consistency checks.",
     semanticNote:
-      "Deterministic verification passed: source quote supports extracted requirement.",
+      "Evidence verification passed: source quote and surrounding context support this requirement.",
   };
 }

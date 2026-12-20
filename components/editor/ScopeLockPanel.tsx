@@ -32,7 +32,7 @@ function ScopeBucket({
   emptyText: string;
 }) {
   return (
-    <div className="space-y-2.5 rounded-lg border border-border bg-background/60 p-4">
+    <div className="min-w-0 space-y-2.5 rounded-lg border border-border bg-background/60 p-4">
       <div>
         <h3 className="font-heading text-sm font-semibold text-foreground">
           {title} ({items.length})
@@ -50,14 +50,14 @@ function ScopeBucket({
               className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
             >
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="text-foreground">{item.text}</p>
+                <p className="break-words text-foreground">{item.text}</p>
                 {item.note && (
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="break-words text-[11px] text-muted-foreground">
                     Note: {item.note}
                   </p>
                 )}
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex max-w-full flex-wrap items-center gap-1.5">
                 <SourceLabel sourceType={item.sourceType} />
                 {item.isEdited && (
                   <span className="text-[11px] text-primary">Modified</span>
@@ -172,10 +172,14 @@ export function ScopeLockPanel({
                   key={item.id}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs"
                 >
-                  <div className="space-y-0.5">
-                    <p className="font-medium text-foreground">{item.text}</p>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="break-words font-medium text-foreground">
+                      {item.text}
+                    </p>
                     {item.note && (
-                      <p className="text-muted-foreground">Note: {item.note}</p>
+                      <p className="break-words text-muted-foreground">
+                        Note: {item.note}
+                      </p>
                     )}
                   </div>
                   <div className="flex items-center gap-2">

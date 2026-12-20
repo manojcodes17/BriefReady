@@ -308,7 +308,7 @@ export function mapGeminiExtractionToAnalysisResult(
   const missingReqs = requirements.filter((req) => req.status === "missing");
 
   const warnings: string[] = [
-    `Phase 5 deterministic verification (${model} · ${context.projectType}): ${confirmedReqs.length} confirmed via verbatim/normalized quote + semantic checks, ${unclearReqs.length} unclear/excluded/conditional, ${missingReqs.length} missing decision prompt(s). Always inspect quotes before quoting or committing scope.`,
+    `Verification summary (${model} · ${context.projectType}): ${confirmedReqs.length} confirmed from verified client quotes, ${unclearReqs.length} requiring clarification or excluded, ${missingReqs.length} open decision prompt(s). Review supporting quotes before finalizing scope.`,
   ];
 
   if (mergedCount > 0) {
@@ -319,7 +319,7 @@ export function mapGeminiExtractionToAnalysisResult(
 
   if (downgradedCandidateCount > 0) {
     warnings.push(
-      `Deterministic semantic guard held back or downgraded ${downgradedCandidateCount} AI-proposed confirmation(s) lacking unambiguous evidence support.`
+      `Scope verification guard held back or adjusted ${downgradedCandidateCount} AI-proposed suggestion(s) lacking clear supporting client wording.`
     );
   }
 
@@ -327,7 +327,7 @@ export function mapGeminiExtractionToAnalysisResult(
 
   if (ungroundedQuoteTotal > 0) {
     warnings.push(
-      `Conservative quotation guard rejected ${ungroundedQuoteTotal} AI quotation(s) that could not be matched verbatim or whitespace-normalized in the original client text.`
+      `Quotation check excluded ${ungroundedQuoteTotal} unverified quotation(s) that could not be matched directly in the original client request.`
     );
   }
 

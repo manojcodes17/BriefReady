@@ -88,11 +88,12 @@ Categories marked `not_applicable` are excluded from `applicableTotal` with an e
 
 ## 6. Security Architecture
 
-- **Credential Isolation:** `getServerAiConfig()` throws if invoked in browser code and never logs or returns `GEMINI_API_KEY`.
-- **Prompt-Injection Resistance:** Client text is delimited as untrusted data and validated against strict Zod schemas.
+- **Credential Isolation:** `getServerAiConfig()` and `getServerRateLimitConfig()` (`lib/security/config.ts`) execute strictly server-side, throw if invoked in browser code, and never log or return `GEMINI_API_KEY`.
+- **Prompt-Injection Resistance & Bounded Input:** Client text is delimited as untrusted data, bounded by both UTF-8 request body byte size (32 KiB raw payload limit in `app/api/analyze/route.ts`) and configurable character limits (`MAX_INPUT_CHARS`), and validated against strict Zod schemas.
+- **HTTP Security & No-Store Caching:** `next.config.ts` applies baseline HTTP security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `X-DNS-Prefetch-Control: off`, and restrictive `Content-Security-Policy` directives including `frame-ancestors 'none'`). `POST /api/analyze` enforces `Cache-Control: no-store, max-age=0`.
 - **No Unsanitized HTML:** All client text and AI text render as safe React text nodes.
 - **Privacy:** Temporary Zustand in-memory store only; no database, no authentication, no `localStorage`/`sessionStorage` persistence of client requests.
-- **Vercel Rate Limiting Limitation:** Because Vercel serverless functions scale across stateless instances, a pure in-memory limiter does not provide reliable global distributed protection. A Vercel Edge/KV or upstream rate-limiting strategy will be finalized and documented in Phase 10 without introducing unapproved paid services.
+- **Vercel Rate Limiting Strategy & Limitation:** `lib/security/rate-limit.ts` provides a configurable per-instance sliding-window limiter (`RATE_LIMIT_MAX_REQUESTS`, `RATE_LIMIT_WINDOW_MS`, returning HTTP `429 RATE_LIMITED` with `Retry-After` and `X-RateLimit-*` headers and bounded tracked-key eviction). Because Vercel serverless functions scale across stateless instances, a pure in-memory limiter does not provide reliable global distributed protection across instances. Before unauthenticated high-traffic public deployment, add Vercel Firewall / WAF IP rate limiting or an external distributed store (such as Upstash Redis) without storing confidential client request payloads.
 
 ## 7. State Management
 

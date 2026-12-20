@@ -8,6 +8,8 @@ export const MIN_CLIENT_REQUEST_CHARS = 10;
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const DEFAULT_AI_TIMEOUT_MS = 25_000;
 export const DEFAULT_AI_MAX_RETRIES = 1;
+export const DEFAULT_RATE_LIMIT_MAX_REQUESTS = 30;
+export const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
 
 export const PRIVACY_DISCLOSURE =
   "Submitted client requests stay in temporary browser memory with no database storage, and are processed server-side via Google Gemini (a third-party AI provider). Avoid pasting unnecessary personal secrets or credentials.";
@@ -20,6 +22,11 @@ export interface ServerAiConfig {
   readonly maxInputChars: number;
   readonly timeoutMs: number;
   readonly maxRetries: number;
+}
+
+export interface ServerRateLimitConfig {
+  readonly maxRequests: number;
+  readonly windowMs: number;
 }
 
 /**
@@ -75,5 +82,31 @@ export function getServerAiConfig(): ServerAiConfig {
     maxInputChars,
     timeoutMs,
     maxRetries,
+  };
+}
+
+/**
+ * Reads bounded server-side rate-limit settings for POST /api/analyze.
+ */
+export function getServerRateLimitConfig(): ServerRateLimitConfig {
+  if (typeof window !== "undefined") {
+    throw new Error("Server rate-limit configuration cannot be accessed from client code.");
+  }
+
+  const rawRateMax = Number(process.env.BRIEFREADY_RATE_LIMIT_MAX_REQUESTS);
+  const maxRequests =
+    Number.isFinite(rawRateMax) && rawRateMax >= 1
+      ? Math.min(Math.floor(rawRateMax), 300)
+      : DEFAULT_RATE_LIMIT_MAX_REQUESTS;
+
+  const rawRateWindow = Number(process.env.BRIEFREADY_RATE_LIMIT_WINDOW_MS);
+  const windowMs =
+    Number.isFinite(rawRateWindow) && rawRateWindow >= 1_000
+      ? Math.min(Math.floor(rawRateWindow), 3_600_000)
+      : DEFAULT_RATE_LIMIT_WINDOW_MS;
+
+  return {
+    maxRequests,
+    windowMs,
   };
 }

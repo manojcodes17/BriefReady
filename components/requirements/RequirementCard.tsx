@@ -70,7 +70,7 @@ export function RequirementCard({
         <button
           type="button"
           onClick={onSelect}
-          className="flex-1 text-left focus-visible:outline-none"
+          className="flex-1 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <span className="text-xs font-medium text-muted-foreground">
             {categoryLabel}

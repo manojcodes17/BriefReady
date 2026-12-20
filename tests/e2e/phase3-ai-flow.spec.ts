@@ -1413,4 +1413,221 @@ test.describe("Phase 3 live intake workflow (mocked /api/analyze integration)", 
     );
     expect(overflow).toBe(false);
   });
+
+  test("distinguishes edited requirements awaiting approval, explains unchanged deliverables in UI & clipboard exports, removes internal phase jargon, and passes keyboard & tablet/mobile checks", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+
+    const requestText =
+      "We need customer login and order tracking. Budget is ₹50,000 and launch is 10 February 2027.";
+    const checkedAt = "2026-12-20T17:45:00.000Z";
+    const sLogin = requestText.indexOf("customer login");
+    const sTrack = requestText.indexOf("order tracking");
+
+    const base = createMockedGeminiApiResult(requestText);
+    const phase10Result = {
+      ...base,
+      warnings: [
+        "Verification summary (gemini-3.5-flash-lite · Web application): 2 confirmed from verified client quotes, 0 needing clarification or excluded, 0 open decision prompt(s).",
+      ],
+      requirements: [
+        {
+          id: "req-login",
+          category: "functional",
+          title: "Customer login",
+          description: "Provide customer login.",
+          status: "confirmed",
+          sourceType: "client_stated",
+          humanReviewStatus: "pending_review",
+          evidence: [
+            {
+              quote: "customer login",
+              startOffset: sLogin,
+              endOffset: sLogin + "customer login".length,
+              matchType: "exact",
+              occurrenceIndex: 0,
+            },
+          ],
+          verification: {
+            status: "verified",
+            checkedAt,
+            reason: "Concrete specification verified directly against client wording.",
+            semanticNote:
+              "Evidence verification passed: source quote and surrounding context support this requirement.",
+          },
+        },
+        {
+          id: "req-track",
+          category: "functional",
+          title: "Order tracking",
+          description: "Provide order tracking.",
+          status: "confirmed",
+          sourceType: "client_stated",
+          humanReviewStatus: "pending_review",
+          evidence: [
+            {
+              quote: "order tracking",
+              startOffset: sTrack,
+              endOffset: sTrack + "order tracking".length,
+              matchType: "exact",
+              occurrenceIndex: 0,
+            },
+          ],
+          verification: {
+            status: "verified",
+            checkedAt,
+            reason: "Concrete specification verified directly against client wording.",
+          },
+        },
+      ],
+      brief: {
+        ...base.brief,
+        confirmedRequirements: [
+          {
+            id: "conf-req-1",
+            text: 'Customer login: Provide customer login. (Source quote: "customer login")',
+            originalGeneratedText:
+              'Customer login: Provide customer login. (Source quote: "customer login")',
+            sourceType: "client_stated",
+            isEdited: false,
+            linkedRequirementIds: ["req-login"],
+          },
+          {
+            id: "conf-req-2",
+            text: 'Order tracking: Provide order tracking. (Source quote: "order tracking")',
+            originalGeneratedText:
+              'Order tracking: Provide order tracking. (Source quote: "order tracking")',
+            sourceType: "client_stated",
+            isEdited: false,
+            linkedRequirementIds: ["req-track"],
+          },
+        ],
+        scopeOfWork: {
+          ...base.brief.scopeOfWork,
+          confirmedScope: [
+            {
+              id: "scope-1",
+              text: "Customer login — Provide customer login.",
+              originalGeneratedText: "Customer login — Provide customer login.",
+              sourceType: "client_stated",
+              isEdited: false,
+              linkedRequirementIds: ["req-login"],
+            },
+            {
+              id: "scope-2",
+              text: "Order tracking — Provide order tracking.",
+              originalGeneratedText: "Order tracking — Provide order tracking.",
+              sourceType: "client_stated",
+              isEdited: false,
+              linkedRequirementIds: ["req-track"],
+            },
+          ],
+        },
+      },
+      deliverables: [
+        {
+          id: "del-1",
+          title: "Customer login",
+          description: "Provide customer login.",
+          supportingRequirementId: "req-login",
+          supportingQuote: "customer login",
+          sourceType: "client_stated",
+          completed: false,
+        },
+        {
+          id: "del-2",
+          title: "Order tracking",
+          description: "Provide order tracking.",
+          supportingRequirementId: "req-track",
+          supportingQuote: "order tracking",
+          sourceType: "client_stated",
+          completed: false,
+        },
+      ],
+    };
+
+    await page.route("**/api/analyze", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ result: phase10Result }),
+      });
+    });
+
+    await page.goto("/");
+    // Verify keyboard skip link accessibility on Tab press
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("link", { name: "Skip to main content" })
+    ).toBeFocused();
+
+    await page.getByLabel("Client project request").fill(requestText);
+    await page.getByRole("button", { name: "Analyze Brief" }).click();
+    await expect(page).toHaveURL(/\/review$/);
+
+    // No internal engineering jargon in UI warnings or breakdown
+    await expect(page.getByText(/Phase 5 deterministic verification/i)).toHaveCount(0);
+    await expect(page.getByText(/Verification summary/i)).toBeVisible();
+
+    // Check tablet viewport (768x1024) has zero overflow on /review
+    await page.setViewportSize({ width: 768, height: 1024 });
+    const tabletOverflowReview = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth
+    );
+    expect(tabletOverflowReview).toBe(false);
+
+    await page.getByRole("link", { name: "Open Project Brief" }).click();
+    await expect(page).toHaveURL(/\/brief$/);
+
+    // Edit one confirmed requirement -> UI clearly separates pending edit and explains Deliverables retention
+    await page
+      .getByRole("button", { name: /Edit item Customer login:/i })
+      .click();
+    await page
+      .getByLabel(/Item text/i)
+      .fill("Customer login with hardware passkeys");
+    await page.getByRole("button", { name: "Save item" }).click();
+
+    await expect(
+      page.getByText(/Awaiting client approval — modified from verified client wording/i)
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Why original deliverables remain unchanged:/i)
+    ).toBeVisible();
+
+    // Expand Evidence drawer on edited requirement -> displays Original verified wording too
+    await page.getByRole("button", { name: "Evidence" }).first().click();
+    await expect(page.getByText(/Original verified wording:/i)).toBeVisible();
+
+    // Copied Project Brief preserves strict separation between Confirmed Requirements & User-Edited Requirements
+    await page.getByRole("button", { name: "Copy Project Brief" }).click();
+    const copiedBrief = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copiedBrief).toContain(
+      "## User-Edited Requirements (Awaiting Client Approval — Not Client-Confirmed)"
+    );
+    expect(copiedBrief).toContain("Customer login with hardware passkeys [user edited]");
+    expect(copiedBrief).toContain("Original verified wording:");
+
+    // Copied Checklist preserves deliverables retention explanation
+    await page.getByRole("button", { name: "Copy Checklist" }).click();
+    const copiedChecklist = await page.evaluate(() =>
+      navigator.clipboard.readText()
+    );
+    expect(copiedChecklist).toContain(
+      "Deliverables retain original verified client-stated commitments"
+    );
+
+    // Verify 375x812 small-mobile viewport has zero overflow on /brief
+    await page.setViewportSize({ width: 375, height: 812 });
+    const mobileOverflowBrief = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth
+    );
+    expect(mobileOverflowBrief).toBe(false);
+  });
 });

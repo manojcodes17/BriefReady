@@ -239,7 +239,7 @@ function buildVerifiedProjectOverview(
   if (confirmedReqs.length === 0) {
     return {
       value:
-        "To be confirmed. No client requirements have passed deterministic verification yet; clarify subjective expectations, conflicts, and open questions before committing scope.",
+        "To be confirmed. No client requirements have been verified yet; clarify subjective expectations, conflicts, and open questions before committing scope.",
       sourceType: "ai_suggested",
     };
   }

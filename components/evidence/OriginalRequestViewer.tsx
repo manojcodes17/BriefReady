@@ -218,7 +218,11 @@ export function OriginalRequestViewer({
         </div>
 
         {activeEvidence ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-background/70 px-3 py-2 text-xs text-muted-foreground">
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-background/70 px-3 py-2 text-xs text-muted-foreground"
+          >
             <MapPin className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span>
               Highlighted quotation:{" "}

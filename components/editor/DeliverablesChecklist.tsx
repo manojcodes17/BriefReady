@@ -18,12 +18,14 @@ import type { Deliverable } from "@/types/brief";
 interface DeliverablesChecklistProps {
   deliverables: readonly Deliverable[];
   checklistProgress: Record<string, boolean>;
+  pendingEditedCount?: number;
   onToggleDeliverable: (id: string) => void;
 }
 
 export function DeliverablesChecklist({
   deliverables,
   checklistProgress,
+  pendingEditedCount = 0,
   onToggleDeliverable,
 }: DeliverablesChecklistProps) {
   const completedCount = deliverables.filter(
@@ -32,7 +34,8 @@ export function DeliverablesChecklist({
 
   const copyText = formatDeliverablesChecklistText(
     deliverables,
-    checklistProgress
+    checklistProgress,
+    pendingEditedCount > 0
   );
 
   return (
@@ -64,7 +67,19 @@ export function DeliverablesChecklist({
         </div>
       </CardHeader>
 
-      <CardContent>
+      <CardContent className="space-y-4">
+        {pendingEditedCount > 0 && deliverables.length > 0 && (
+          <p
+            role="status"
+            className="rounded-lg border border-status-unclear-border bg-status-unclear-bg/40 px-3.5 py-2.5 text-xs leading-relaxed text-status-unclear"
+          >
+            Why original deliverables remain unchanged: {pendingEditedCount}{" "}
+            modified requirement(s) are currently under Pending client approval.
+            This checklist retains the original verified client-stated items
+            until the client confirms any edits.
+          </p>
+        )}
+
         {deliverables.length === 0 ? (
           <p className="rounded-lg border border-border bg-background/60 p-4 text-sm text-muted-foreground">
             No confirmed deliverables generated because no requirements are
@@ -93,11 +108,11 @@ export function DeliverablesChecklist({
                     onCheckedChange={() => onToggleDeliverable(item.id)}
                     className="mt-1 size-5"
                   />
-                  <div className="flex-1 space-y-1.5">
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
                         className={cn(
-                          "font-heading text-sm font-semibold",
+                          "font-heading text-sm font-semibold break-words",
                           checked
                             ? "text-muted-foreground line-through"
                             : "text-foreground"
@@ -107,12 +122,15 @@ export function DeliverablesChecklist({
                       </span>
                       <SourceLabel sourceType={item.sourceType} />
                     </div>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="break-words text-sm text-muted-foreground">
                       {item.description}
                     </p>
-                    <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Quote className="size-3 text-primary" aria-hidden="true" />
-                      <span>
+                    <p className="flex flex-wrap items-center gap-1.5 break-words text-xs text-muted-foreground">
+                      <Quote
+                        className="size-3 shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 break-words">
                         Supporting quote: &ldquo;{item.supportingQuote}&rdquo;
                       </span>
                     </p>

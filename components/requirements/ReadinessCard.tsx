@@ -47,8 +47,8 @@ export function ReadinessCard({ readiness }: { readiness: ReadinessScore }) {
               </CardTitle>
             </div>
             <CardDescription className="text-sm text-muted-foreground">
-              Deterministic count of settled project decisions—not an AI
-              confidence score or guarantee of project completeness.
+              Objective count of settled project decisions—not an AI confidence
+              score or guarantee of project completeness.
             </CardDescription>
           </div>
 

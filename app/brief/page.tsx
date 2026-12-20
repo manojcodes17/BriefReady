@@ -57,6 +57,12 @@ export default function BriefPage() {
         )
       : "";
 
+  const pendingEditedCount = editedBrief
+    ? editedBrief.confirmedRequirements.filter(
+        (item) => item.isEdited || item.sourceType === "user_edited"
+      ).length
+    : 0;
+
   return (
     <WorkspacePageFrame className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -124,6 +130,7 @@ export default function BriefPage() {
           <DeliverablesChecklist
             deliverables={analysisResult.deliverables}
             checklistProgress={checklistProgress}
+            pendingEditedCount={pendingEditedCount}
             onToggleDeliverable={toggleDeliverable}
           />
 
