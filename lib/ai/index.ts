@@ -5,9 +5,13 @@ import type { AnalysisResult } from "@/types/brief";
 
 export {
   callGeminiExtraction,
+  extractProviderErrorDetails,
   GeminiPipelineError,
+  type AiFailureCategory,
   type CallGeminiOptions,
+  type ExtractedProviderError,
   type GenerateContentCallable,
+  type SanitizedAiDiagnosticMetadata,
 } from "@/lib/ai/client";
 export { mapGeminiExtractionToAnalysisResult } from "@/lib/ai/mapper";
 export { buildExtractionPrompt, EXTRACTION_SYSTEM_INSTRUCTION } from "@/lib/ai/prompt";

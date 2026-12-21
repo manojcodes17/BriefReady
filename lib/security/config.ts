@@ -7,7 +7,7 @@ export const MAX_CLIENT_REQUEST_CHARS = 8000;
 export const MIN_CLIENT_REQUEST_CHARS = 10;
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const DEFAULT_AI_TIMEOUT_MS = 25_000;
-export const DEFAULT_AI_MAX_RETRIES = 1;
+export const DEFAULT_AI_MAX_RETRIES = 2;
 export const DEFAULT_RATE_LIMIT_MAX_REQUESTS = 30;
 export const DEFAULT_RATE_LIMIT_WINDOW_MS = 60_000;
 
@@ -46,6 +46,15 @@ export function getGeminiApiKey(): string | null {
   return raw;
 }
 
+function parseOptionalIntEnv(raw: string | undefined): number | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? Math.floor(parsed) : null;
+}
+
 /**
  * Reads server-only AI configuration without exposing credentials.
  * Throws if called in a browser environment.
@@ -55,22 +64,22 @@ export function getServerAiConfig(): ServerAiConfig {
     throw new Error("Server AI configuration cannot be accessed from client code.");
   }
 
-  const rawMaxChars = Number(process.env.BRIEFREADY_MAX_INPUT_CHARS);
+  const rawMaxChars = parseOptionalIntEnv(process.env.BRIEFREADY_MAX_INPUT_CHARS);
   const maxInputChars =
-    Number.isFinite(rawMaxChars) && rawMaxChars > 0
-      ? Math.min(Math.floor(rawMaxChars), 20_000)
+    rawMaxChars !== null && rawMaxChars > 0
+      ? Math.min(rawMaxChars, 20_000)
       : MAX_CLIENT_REQUEST_CHARS;
 
-  const rawTimeout = Number(process.env.BRIEFREADY_AI_TIMEOUT_MS);
+  const rawTimeout = parseOptionalIntEnv(process.env.BRIEFREADY_AI_TIMEOUT_MS);
   const timeoutMs =
-    Number.isFinite(rawTimeout) && rawTimeout >= 5_000
-      ? Math.min(Math.floor(rawTimeout), 60_000)
+    rawTimeout !== null && rawTimeout >= 5_000
+      ? Math.min(rawTimeout, DEFAULT_AI_TIMEOUT_MS)
       : DEFAULT_AI_TIMEOUT_MS;
 
-  const rawRetries = Number(process.env.BRIEFREADY_AI_MAX_RETRIES);
+  const rawRetries = parseOptionalIntEnv(process.env.BRIEFREADY_AI_MAX_RETRIES);
   const maxRetries =
-    Number.isFinite(rawRetries) && rawRetries >= 0
-      ? Math.min(Math.floor(rawRetries), 2)
+    rawRetries !== null && rawRetries >= 0
+      ? Math.min(rawRetries, 2)
       : DEFAULT_AI_MAX_RETRIES;
 
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
@@ -93,16 +102,16 @@ export function getServerRateLimitConfig(): ServerRateLimitConfig {
     throw new Error("Server rate-limit configuration cannot be accessed from client code.");
   }
 
-  const rawRateMax = Number(process.env.BRIEFREADY_RATE_LIMIT_MAX_REQUESTS);
+  const rawRateMax = parseOptionalIntEnv(process.env.BRIEFREADY_RATE_LIMIT_MAX_REQUESTS);
   const maxRequests =
-    Number.isFinite(rawRateMax) && rawRateMax >= 1
-      ? Math.min(Math.floor(rawRateMax), 300)
+    rawRateMax !== null && rawRateMax >= 1
+      ? Math.min(rawRateMax, 300)
       : DEFAULT_RATE_LIMIT_MAX_REQUESTS;
 
-  const rawRateWindow = Number(process.env.BRIEFREADY_RATE_LIMIT_WINDOW_MS);
+  const rawRateWindow = parseOptionalIntEnv(process.env.BRIEFREADY_RATE_LIMIT_WINDOW_MS);
   const windowMs =
-    Number.isFinite(rawRateWindow) && rawRateWindow >= 1_000
-      ? Math.min(Math.floor(rawRateWindow), 3_600_000)
+    rawRateWindow !== null && rawRateWindow >= 1_000
+      ? Math.min(rawRateWindow, 3_600_000)
       : DEFAULT_RATE_LIMIT_WINDOW_MS;
 
   return {

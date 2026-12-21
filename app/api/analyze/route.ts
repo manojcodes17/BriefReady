@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { analyzeClientRequest, GeminiPipelineError } from "@/lib/ai";
 import {
@@ -10,6 +11,12 @@ import {
 } from "@/lib/security/rate-limit";
 import { validateAnalyzeRequestPayload } from "@/lib/validation/input";
 import type { AnalysisError } from "@/types/brief";
+
+/**
+ * Allows up to 30s execution headroom on Vercel Serverless / Fluid Compute
+ * cleanly above BriefReady's 25s overall Gemini deadline.
+ */
+export const maxDuration = 30;
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, max-age=0",
@@ -32,6 +39,19 @@ function errorResponse(
   );
 }
 
+function logSanitizedDiagnostic(payload: {
+  correlationId: string;
+  appErrorCode: string;
+  httpStatus: number;
+  providerStatus: string | number | null;
+  errorCategory: string;
+  model: string;
+  attemptCount: number;
+  elapsedMs: number;
+}) {
+  console.error("[BriefReady][POST /api/analyze]", JSON.stringify(payload));
+}
+
 /**
  * POST /api/analyze
  * Enforces bounded per-instance burst rate limits, raw payload size limits, Zod schema
@@ -39,6 +59,8 @@ function errorResponse(
  * verification without logging confidential client text or secrets.
  */
 export async function POST(request: Request) {
+  const startedAtMs = Date.now();
+  const correlationId = randomUUID();
   const config = getServerAiConfig();
   const rateLimitConfig = getServerRateLimitConfig();
   const clientKey = extractRateLimitClientKey(request);
@@ -48,12 +70,23 @@ export async function POST(request: Request) {
     rateLimitConfig.windowMs
   );
 
-  const rateHeaders: Record<string, string> = {
+  const baseHeaders: Record<string, string> = {
+    "X-Request-Id": correlationId,
     "X-RateLimit-Limit": String(rateDecision.limit),
     "X-RateLimit-Remaining": String(rateDecision.remaining),
   };
 
   if (!rateDecision.allowed) {
+    logSanitizedDiagnostic({
+      correlationId,
+      appErrorCode: "RATE_LIMITED",
+      httpStatus: 429,
+      providerStatus: null,
+      errorCategory: "instance_rate_limit",
+      model: config.model,
+      attemptCount: 0,
+      elapsedMs: Date.now() - startedAtMs,
+    });
     return errorResponse(
       429,
       {
@@ -64,7 +97,7 @@ export async function POST(request: Request) {
         retryAfterSeconds: rateDecision.retryAfterSeconds,
       },
       {
-        ...rateHeaders,
+        ...baseHeaders,
         "Retry-After": String(rateDecision.retryAfterSeconds),
       }
     );
@@ -83,7 +116,7 @@ export async function POST(request: Request) {
         message: `Submitted request payload exceeds the allowed size (${config.maxInputChars.toLocaleString("en-US")} characters max).`,
         retryable: false,
       },
-      rateHeaders
+      baseHeaders
     );
   }
 
@@ -98,7 +131,7 @@ export async function POST(request: Request) {
           message: `Submitted request payload exceeds the allowed size (${config.maxInputChars.toLocaleString("en-US")} characters max).`,
           retryable: false,
         },
-        rateHeaders
+        baseHeaders
       );
     }
     body = JSON.parse(rawBody);
@@ -110,14 +143,14 @@ export async function POST(request: Request) {
         message: "Request body must be valid JSON.",
         retryable: false,
       },
-      rateHeaders
+      baseHeaders
     );
   }
 
   const validation = validateAnalyzeRequestPayload(body, config.maxInputChars);
 
   if (!validation.ok) {
-    return errorResponse(validation.status, validation.error, rateHeaders);
+    return errorResponse(validation.status, validation.error, baseHeaders);
   }
 
   try {
@@ -139,14 +172,49 @@ export async function POST(request: Request) {
         status: 200,
         headers: {
           ...NO_STORE_HEADERS,
-          ...rateHeaders,
+          ...baseHeaders,
         },
       }
     );
   } catch (error) {
     if (error instanceof GeminiPipelineError) {
-      return errorResponse(error.httpStatus, error.analysisError, rateHeaders);
+      logSanitizedDiagnostic({
+        correlationId,
+        appErrorCode: error.diagnostic.appErrorCode,
+        httpStatus: error.httpStatus,
+        providerStatus:
+          error.diagnostic.providerStatus ??
+          error.diagnostic.providerHttpStatus ??
+          error.diagnostic.transportCode ??
+          null,
+        errorCategory: error.diagnostic.errorCategory,
+        model: error.diagnostic.model,
+        attemptCount: error.diagnostic.attemptCount,
+        elapsedMs: Date.now() - startedAtMs,
+      });
+
+      const headersWithRetry =
+        error.analysisError.retryAfterSeconds !== undefined
+          ? {
+              ...baseHeaders,
+              "Retry-After": String(error.analysisError.retryAfterSeconds),
+            }
+          : baseHeaders;
+
+      return errorResponse(error.httpStatus, error.analysisError, headersWithRetry);
     }
+
+    const unexpectedErrorName = error instanceof Error ? error.name : "UnknownError";
+    logSanitizedDiagnostic({
+      correlationId,
+      appErrorCode: "INTERNAL_ERROR",
+      httpStatus: 500,
+      providerStatus: unexpectedErrorName,
+      errorCategory: "internal_error",
+      model: config.model,
+      attemptCount: 1,
+      elapsedMs: Date.now() - startedAtMs,
+    });
 
     return errorResponse(
       500,
@@ -156,7 +224,7 @@ export async function POST(request: Request) {
           "Unexpected server error while analyzing your request. Your input has been preserved so you can retry.",
         retryable: true,
       },
-      rateHeaders
+      baseHeaders
     );
   }
 }
