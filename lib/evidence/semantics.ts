@@ -1,9 +1,35 @@
+import { getContradictionDomain } from "@/lib/ambiguity/domain";
 import type {
   AmbiguityFlag,
   ContradictionFlag,
   EvidenceQuote,
   RawAiCandidateRequirement,
 } from "@/types/brief";
+
+function doesConflictTargetCandidate(
+  conflict: ContradictionFlag,
+  candidate: RawAiCandidateRequirement,
+  matchedQuotes: readonly EvidenceQuote[]
+): boolean {
+  const overlaps = matchedQuotes.some((mq) =>
+    conflict.statements.some((st) => spansOverlapRange(mq, st.evidence))
+  );
+  if (!overlaps) {
+    return false;
+  }
+
+  const domain = getContradictionDomain(conflict);
+  if (domain === "deadline") {
+    return candidate.category === "deadline";
+  }
+  if (domain === "budget") {
+    return candidate.category === "budget";
+  }
+  if (domain === "project_type") {
+    return candidate.category === "project_type" || candidate.category === "objective";
+  }
+  return candidate.category !== "deadline" && candidate.category !== "budget";
+}
 
 export interface SemanticVerificationOutcome {
   readonly verifiedStatus: "confirmed" | "unclear";
@@ -180,6 +206,21 @@ const STEM_SYNONYMS: Record<string, string> = {
   deliver: "deadline",
   listings: "product",
   items: "product",
+  booking: "appointment",
+  bookings: "appointment",
+  appointments: "appointment",
+  reservation: "appointment",
+  inventory: "stock",
+  saas: "software",
+  mobile: "app",
+  dashboard: "portal",
+  admin: "administrator",
+  administration: "administrator",
+  acceptance: "criteria",
+  signoff: "criteria",
+  module: "feature",
+  management: "manage",
+  system: "platform",
 };
 
 /**
@@ -361,10 +402,9 @@ export function verifyCandidateSemantics(
     };
   }
 
-  // 3. Conflict holdback check
-  const conflictSpans = contradictions.flatMap((c) => c.statements.map((s) => s.evidence));
-  const overlapsConflict = matchedQuotes.some((mq) =>
-    conflictSpans.some((cs) => spansOverlapRange(mq, cs))
+  // 3. Domain-scoped conflict holdback check
+  const overlapsConflict = contradictions.some((conflict) =>
+    doesConflictTargetCandidate(conflict, candidate, matchedQuotes)
   );
 
   if (overlapsConflict) {
@@ -427,8 +467,25 @@ export function verifyCandidateSemantics(
   if (candidate.category === "budget") {
     const budgetText = `${combinedQuotes} ${combinedClauses}`;
     if (
+      /\b(?:optional(?:ly)?|add-?on|additional\s+(?:spend|budget|cost|fee|expenditure)|may\s+(?:be\s+)?(?:add(?:ed)?|approv(?:ed)?|need(?:ed)?|includ(?:ed)?|increas(?:ed)?)|if\s+(?:the\s+)?budget\s+permits)\b/i.test(
+        combinedQuotes
+      ) &&
+      !/\bfixed\s+budget\b/i.test(combinedQuotes)
+    ) {
+      return {
+        verifiedStatus: "unclear",
+        verificationStatus: "rejected",
+        isExplicitExclusion: false,
+        isConditional: true,
+        reason:
+          "Optional or conditional additional expenditure requires client confirmation before entering fixed commercial scope.",
+        semanticNote: "Optional additional spend preserved outside confirmed fixed budget.",
+      };
+    }
+
+    if (
       !CONCRETE_BUDGET_PATTERN.test(budgetText) ||
-      /\b(?:around|approx(?:imately)?|roughly|estimate(?:d)?|tentative(?:ly)?|tbd)\b/i.test(
+      /\b(?:around|approx(?:imately)?|roughly|estimate(?:d)?|tentative(?:ly)?|tbd|ballpark|unconfirmed)\b/i.test(
         budgetText
       )
     ) {
@@ -438,7 +495,7 @@ export function verifyCandidateSemantics(
         isExplicitExclusion: false,
         isConditional: false,
         reason:
-          "Budget statement lacks a fixed, confirmed currency amount (e.g., ₹25,000 or $5,000).",
+          "Budget statement lacks a fixed or bounded currency amount (e.g., ₹25,000, $5,000, or ₹50,000 to ₹75,000).",
         semanticNote: "Unfixed or approximate budget language held as Unclear pending confirmation.",
       };
     }

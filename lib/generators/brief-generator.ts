@@ -1,3 +1,7 @@
+import {
+  getContradictionDomain,
+  hasDistinctConflictingBudgetAmounts,
+} from "@/lib/ambiguity/domain";
 import { extractReleaseScopeLimitation } from "@/lib/evidence";
 import { HUMAN_REVIEW_NOTICE } from "@/lib/security/config";
 import type {
@@ -84,46 +88,35 @@ function toBriefItem(
   };
 }
 
-function extractDistinctCurrencyNumbers(text: string): string[] {
-  const matches = text.match(
-    /(?:₹|\$|€|£|\binr\b|\busd\b|\beur\b)\s*[\d,]+|\b[\d,]+\s*(?:inr|usd|eur|rupees?|dollars?)\b/gi
-  );
-  if (!matches) return [];
-  return Array.from(
-    new Set(matches.map((m) => m.replace(/[^\d]/g, "")).filter(Boolean))
-  );
-}
-
 function hasCategoryConflict(
   categories: readonly RequirementCategory[],
   confirmed: readonly ConfirmedRequirement[],
   contradictions: readonly ContradictionFlag[]
 ): boolean {
-  if (
-    categories.includes("budget") &&
-    confirmed.length > 1
-  ) {
-    const distinctAmounts = extractDistinctCurrencyNumbers(
-      confirmed.map((c) => `${c.description} ${c.evidence[0].quote}`).join(" ")
-    );
-    if (distinctAmounts.length > 1) {
+  if (categories.includes("budget") && confirmed.length > 1) {
+    if (
+      hasDistinctConflictingBudgetAmounts(
+        confirmed.map((c) => `${c.description} ${c.evidence[0].quote}`).join(". ")
+      )
+    ) {
       return true;
     }
   }
 
   return contradictions.some((conflict) => {
-    const conflictText = `${conflict.summary} ${conflict.explanation}`;
-    if (
-      categories.includes("deadline") &&
-      /\b(?:deadline|timeline|date|day|week|month|delivery|schedule)\b/i.test(
-        conflictText
-      )
-    ) {
-      return true;
+    const domain = getContradictionDomain(conflict);
+    if (categories.includes("deadline")) {
+      return domain === "deadline";
+    }
+    if (categories.includes("budget")) {
+      return domain === "budget";
+    }
+    if (domain === "deadline" || domain === "budget") {
+      return false;
     }
     if (
-      categories.includes("budget") &&
-      /\b(?:budget|cost|fee|price|spend|₹|\$|inr|usd|eur)\b/i.test(conflictText)
+      domain === "project_type" &&
+      (categories.includes("project_type") || categories.includes("objective"))
     ) {
       return true;
     }

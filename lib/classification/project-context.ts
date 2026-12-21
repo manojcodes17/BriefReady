@@ -51,6 +51,20 @@ const ADDITIVE_PORTFOLIO_FEATURE_PATTERN =
 
 const PARENTHETICAL_PAGE_LIST_PATTERN = /\(([^)]+)\)/g;
 
+const PRIMARY_HOST_TYPE_HINT =
+  /\b(?:business\s+(?:web\s*site|site)|company\s+(?:web\s*site|site)|corporate\s+(?:web\s*site|site)|agency\s+(?:web\s*site|site)|commercial\s+(?:web\s*site|site)|e-?commerce(?:\s+(?:web\s*site|site|store|platform))?|online\s+(?:store|shop|marketplace)|saas(?:\s+(?:product|platform|app(?:lication)?))?|mobile\s+app(?:lication)?|(?:ios|android)(?:\s*(?:\/|and|or)\s*(?:ios|android))?\s+app(?:lication)?|(?:personal|photography|photographer|designer|developer|architect|artist|creative|freelance)\s+portfolio(?:\s+(?:web\s*site|site))?|web\s+app(?:lication)?)\b/i;
+
+/**
+ * Companion feature/module phrasing introduced inside or after a primary archetype
+ * (e.g. "business website with an appointment booking system", "e-commerce website
+ * with inventory management", "mobile app with an administration dashboard").
+ */
+const COMPANION_MODULE_CLAUSE_PATTERN =
+  /\b(?:with|including|featuring|plus|alongside|supporting|has|have|needs?|requires?|offers?|that\s+includes?|and\s+(?:an?\s+)?(?:integrated|built-?in))\s+(?:an?\s+)?(?:integrated\s+|built-?in\s+|custom\s+|online\s+|simple\s+)?(?:(?:appointment|table|room|slot|event|service)\s+booking\s+system|booking\s+system|inventory\s+management(?:\s+system|\s+module)?|order\s+management(?:\s+system|\s+module)?|content\s+management\s+system|admin(?:istration)?\s+(?:dashboard|portal|panel)|crm\s+integration|erp\s+integration)/gi;
+
+const STANDALONE_MANAGEMENT_HEAD_PATTERN =
+  /\b(?:standalone|dedicated|custom|enterprise|internal)\s+(?:[a-z]+\s+){0,2}(?:management\s+system|erp|crm|hrms)\b/i;
+
 const CONTEXT_RULES: readonly ContextPatternRule[] = [
   {
     kind: "E-commerce website",
@@ -63,7 +77,8 @@ const CONTEXT_RULES: readonly ContextPatternRule[] = [
       /\bproduct\s+(?:catalog|catalogue|listings)\b/i,
       /\bcheckout\b/i,
       /\bsku\b/i,
-      /\border\s+inquiry\b/i,
+      /\bshopping\s+bag\b/i,
+      /\badd\s+to\s+cart\b/i,
     ],
     hasUiSurface: true,
   },
@@ -93,16 +108,6 @@ const CONTEXT_RULES: readonly ContextPatternRule[] = [
     hasUiSurface: true,
   },
   {
-    kind: "Management system",
-    explicitPatterns: [
-      /\b(?:[a-z]+\s+)?management\s+system\b/i,
-      /\b(?:inventory|school|clinic|hospital|library|employee|hr|booking|hotel|warehouse)\s+(?:management|system)\b/i,
-      /\b(?:crm|erp|hrms)(?:\s+(?:system|platform|software|tool))?\b/i,
-    ],
-    featurePatterns: [],
-    hasUiSurface: true,
-  },
-  {
     kind: "Business website",
     explicitPatterns: [
       /\bbusiness\s+(?:web\s*site|site)\b/i,
@@ -110,6 +115,17 @@ const CONTEXT_RULES: readonly ContextPatternRule[] = [
       /\bcorporate\s+(?:web\s*site|site)\b/i,
       /\bagency\s+(?:web\s*site|site)\b/i,
       /\bcommercial\s+(?:web\s*site|site)\b/i,
+      /\b(?:clinic|bakery|restaurant|dental|salon|accounting|consultancy|consulting|law\s+firm|real\s+estate|medical|fitness|small\s+business)\s+(?:web\s*site|site)\b/i,
+    ],
+    featurePatterns: [],
+    hasUiSurface: true,
+  },
+  {
+    kind: "Management system",
+    explicitPatterns: [
+      /\b(?:[a-z]+\s+)?management\s+system\b/i,
+      /\b(?:inventory|school|clinic|hospital|library|employee|hr|booking|hotel|warehouse)\s+(?:management|system)\b/i,
+      /\b(?:crm|erp|hrms)(?:\s+(?:system|platform|software|tool))?\b/i,
     ],
     featurePatterns: [],
     hasUiSurface: true,
@@ -145,7 +161,7 @@ const CONTEXT_RULES: readonly ContextPatternRule[] = [
     explicitPatterns: [
       /\bweb\s+app(?:lication)?\b/i,
       /\b(?:client|customer)\s+portal\b/i,
-      /\badmin\s+dashboard\b/i,
+      /\b(?:admin|administration)\s+dashboard\b/i,
     ],
     featurePatterns: [/\b(?:portal|dashboard|platform)\b/i],
     hasUiSurface: true,
@@ -184,6 +200,12 @@ const UI_SCREEN_SIGNAL =
 
 const CONFLICT_BRIDGE_PATTERN =
   /\b(?:instead(?:\s+of)?|actually|rather\s+than|not\s+a|not\s+an|wait|switch(?:ing)?\s+to|change\s+to)\b/i;
+
+const EXCLUSIVE_CHOICE_PATTERN =
+  /\b(?:either\b[\s\S]{1,80}\bor\b|not\s+sure\s+whether|unsure\s+(?:if|whether)|versus|vs\.?|(?:website|web\s*site|store|shop|portfolio|app(?:lication)?|system|saas|service)\s+or\s+(?:a\s+|an\s+)?(?:[a-z-]+\s+)?(?:website|web\s*site|store|shop|portfolio|app(?:lication)?|system|saas|service))\b/i;
+
+const COMPATIBLE_IMPLEMENTATION_BRIDGE =
+  /\b(?:delivered\s+as|built\s+as|hosted\s+as|as\s+a\s+web\s+app(?:lication)?|with\s+an?\s+(?:admin(?:istration)?|companion|web)\s+(?:dashboard|portal|panel|interface))\b/i;
 
 const PRIMARY_WEBSITE_OR_APP_ARCHETYPES = new Set<ProjectContextKind>([
   "Business website",
@@ -227,6 +249,28 @@ export function stripPageNameAndSectionMentions(rawText: string): string {
   return masked;
 }
 
+/**
+ * Masks integrated companion modules (e.g., "with an appointment booking system",
+ * "with inventory management", "with an administration dashboard") ONLY when another
+ * explicit primary website/app subject exists in the same request and is not framing
+ * a competing alternative ("either ... or", "instead of").
+ */
+export function stripCompanionModulePhrases(cleanedText: string): string {
+  if (!PRIMARY_HOST_TYPE_HINT.test(cleanedText)) {
+    return cleanedText;
+  }
+
+  return cleanedText.replace(COMPANION_MODULE_CLAUSE_PATTERN, (segment) => {
+    if (
+      STANDALONE_MANAGEMENT_HEAD_PATTERN.test(segment) ||
+      CONFLICT_BRIDGE_PATTERN.test(segment)
+    ) {
+      return segment;
+    }
+    return " with companion_module";
+  });
+}
+
 export interface ExplicitProjectTypeHit {
   readonly kind: ProjectContextKind;
   readonly quote: string;
@@ -235,7 +279,8 @@ export interface ExplicitProjectTypeHit {
 export function findExplicitProjectTypeHits(
   rawText: string
 ): ExplicitProjectTypeHit[] {
-  const cleaned = stripPageNameAndSectionMentions(rawText);
+  const withoutPages = stripPageNameAndSectionMentions(rawText);
+  const cleaned = stripCompanionModulePhrases(withoutPages);
   const hits: ExplicitProjectTypeHit[] = [];
 
   for (const rule of CONTEXT_RULES) {
@@ -251,23 +296,49 @@ export function findExplicitProjectTypeHits(
   return hits;
 }
 
+function selectCompatiblePrimaryKind(
+  kinds: Set<ProjectContextKind>,
+  cleanedText: string
+): ProjectContextKind | null {
+  if (kinds.size !== 2) return null;
+  if (CONFLICT_BRIDGE_PATTERN.test(cleanedText) || EXCLUSIVE_CHOICE_PATTERN.test(cleanedText)) {
+    return null;
+  }
+
+  // Compatible implementation / companion surface pairs:
+  // 1. SaaS product delivered as a web application -> SaaS product
+  if (kinds.has("SaaS product") && kinds.has("Web application")) {
+    return "SaaS product";
+  }
+
+  // 2. Mobile application with companion web portal / administration dashboard -> Mobile application
+  if (kinds.has("Mobile application") && kinds.has("Web application")) {
+    return "Mobile application";
+  }
+
+  // 3. Explicit implementation bridge phrases linking SaaS/Business/E-commerce with web dashboard
+  if (COMPATIBLE_IMPLEMENTATION_BRIDGE.test(cleanedText) && kinds.has("Web application")) {
+    for (const preferred of ["SaaS product", "Mobile application", "E-commerce website", "Business website"] as const) {
+      if (kinds.has(preferred)) return preferred;
+    }
+  }
+
+  return null;
+}
+
 function isConflictingExplicitSet(
   hits: readonly ExplicitProjectTypeHit[],
   cleanedText: string
 ): boolean {
   if (hits.length < 2) return false;
-  if (CONFLICT_BRIDGE_PATTERN.test(cleanedText)) return true;
+  if (CONFLICT_BRIDGE_PATTERN.test(cleanedText) || EXCLUSIVE_CHOICE_PATTERN.test(cleanedText)) {
+    return true;
+  }
 
   const kinds = new Set(hits.map((h) => h.kind));
   if (kinds.has("Headless API / Backend service")) return true;
 
-  // Allow non-conflicting companion mobile app + admin dashboard when no conflict cue exists,
-  // but flag competing web/product archetypes (e.g., e-commerce vs portfolio or business vs e-commerce).
-  if (
-    kinds.size === 2 &&
-    kinds.has("Mobile application") &&
-    kinds.has("Web application")
-  ) {
+  if (selectCompatiblePrimaryKind(kinds, cleanedText) !== null) {
     return false;
   }
 
@@ -280,6 +351,7 @@ function isConflictingExplicitSet(
 /**
  * Classifies client request text deterministically into one of BriefReady's supported
  * project contexts while prioritizing explicit project-type declarations over page lists
+ * and integrated modules, respecting compatible delivery descriptions (e.g., SaaS + web app),
  * and declining to invent a type when evidence is insufficient or genuinely conflicting.
  */
 export function recognizeProjectContext(
@@ -301,7 +373,8 @@ export function recognizeProjectContext(
     };
   }
 
-  const cleaned = stripPageNameAndSectionMentions(trimmed);
+  const withoutPages = stripPageNameAndSectionMentions(trimmed);
+  const cleaned = stripCompanionModulePhrases(withoutPages);
   const explicitHits = findExplicitProjectTypeHits(trimmed);
 
   if (explicitHits.length === 1 && explicitHits[0]) {
@@ -337,9 +410,14 @@ export function recognizeProjectContext(
       };
     }
 
-    const primary = explicitHits[0]!;
+    const compatibleWinner =
+      selectCompatiblePrimaryKind(
+        new Set(explicitHits.map((h) => h.kind)),
+        cleaned
+      ) ?? explicitHits[0]!.kind;
+
     return {
-      projectType: primary.kind,
+      projectType: compatibleWinner,
       signalsMatched: explicitHits.map((h) => h.quote),
       hasUiSurface: true,
       isNonProject: false,
@@ -399,6 +477,14 @@ export function recognizeProjectContext(
         isNonProject: false,
       };
     }
+
+    const aiMeta = CONTEXT_RULES.find((r) => r.kind === canonicalAi);
+    return {
+      projectType: canonicalAi,
+      signalsMatched: [],
+      hasUiSurface: aiMeta?.hasUiSurface ?? UI_SCREEN_SIGNAL.test(trimmed),
+      isNonProject: false,
+    };
   }
 
   return {
@@ -412,4 +498,4 @@ export function recognizeProjectContext(
 }
 
 const EXPLICIT_BUSINESS_CONTEXT_HINT =
-  /\b(?:business|company|corporate|agency|commercial|enterprise|firm|studio|clinic|restaurant)\b/i;
+  /\b(?:business|company|corporate|agency|commercial|enterprise|firm|studio|clinic|restaurant|bakery|accounting|consultancy|consulting|dental|salon|practice)\b/i;

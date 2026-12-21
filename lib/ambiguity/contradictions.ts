@@ -1,5 +1,13 @@
 import { findQuotationOccurrences } from "@/lib/evidence/quotations";
-import { findExplicitProjectTypeHits } from "@/lib/classification/project-context";
+import {
+  findExplicitProjectTypeHits,
+  recognizeProjectContext,
+} from "@/lib/classification/project-context";
+import {
+  BUDGET_RANGE_REGEX,
+  CURRENCY_TOKEN,
+  hasDistinctConflictingBudgetAmounts,
+} from "@/lib/ambiguity/domain";
 import { extractLocalClause } from "@/lib/evidence/semantics";
 import type {
   ContradictionFlag,
@@ -9,22 +17,54 @@ import type {
 } from "@/types/brief";
 
 const MILESTONE_STAGE_PATTERN =
-  /\b(phase\s*1|mvp|prototype|wireframe|mockups?|alpha|beta|initial\s+draft|initial\s+prototype|first\s+milestone|stage\s*1|sprint\s*1|v1|release\s*1|pilot|demo)\b/i;
+  /\b(phase\s*1|mvp|prototype|wireframes?|mockups?|alpha|beta|staging(?:\s+review)?|dev(?:elopment)?\s+milestone|design\s+(?:approval|milestone)|initial\s+draft|initial\s+prototype|first\s+milestone|stage\s*1|sprint\s*1|v1|release\s*1|pilot|demo)\b/i;
 
 const FINAL_STAGE_PATTERN =
   /\b(final\s+(?:delivery|launch|site|version|release|product|build|handover)|full\s+launch|production\s+(?:launch|release)|phase\s*[2-9]|second\s+(?:milestone|stage|phase)|stage\s*[2-9]|post-?launch|later\s+phase|next\s+(?:month|quarter)|in\s+\d+\s+(?:weeks?|months?))\b/i;
 
 const CONDITIONAL_CONTEXT_PATTERN =
-  /\b(if\s+(?:the\s+)?(?:budget|time)|maybe|might|optional|depending\s+on|for\s+(?:a\s+)?later\s+phase|phase\s*[2-9])\b/i;
+  /\b(if\s+(?:the\s+)?(?:budget|time|resources?)|maybe|might|optional(?:ly)?|depending\s+on|for\s+(?:a\s+)?later\s+phase|phase\s*[2-9])\b/i;
+
+const OPTIONAL_SPEND_PATTERN =
+  /\b(?:optional|add-?on|additional\s+(?:spend|budget|cost|fee|expenditure)|extra\s+(?:for|if)|separate\s+budget\s+for|up\s+to\s+.*\s+(?:extra|additional|later|phase\s*[2-9]))\b/i;
 
 const RELEASE_QUALIFIER_PATTERN =
   /\b(in\s+(?:the\s+)?(?:first|initial|current)\s+release|for\s+(?:phase\s*1|v1|mvp|now))\b/i;
 
-const DEADLINE_WINDOW_REGEX =
-  /\b(?:(?:completed?|deliver(?:ed)?|launch(?:ed)?|finish(?:ed)?|due)\s+(?:within|by|in)\s+(?:\d+|one|two|three|four|five|six|seven|ten|next)\s+(?:days?|weeks?|months?)|final\s+(?:delivery\s+)?deadline\s+is\s+(?:next\s+(?:week|month|quarter)|\d{1,2}\s+[a-z]+\s+20\d{2}|[a-z]+\s+\d{1,2}(?:,?\s+20\d{2})?)|\bby\s+\d{1,2}\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)(?:\s+20\d{2})?)/gi;
+const MONTH_MAP: Record<string, string> = {
+  january: "01",
+  jan: "01",
+  february: "02",
+  feb: "02",
+  march: "03",
+  mar: "03",
+  april: "04",
+  apr: "04",
+  may: "05",
+  june: "06",
+  jun: "06",
+  july: "07",
+  jul: "07",
+  august: "08",
+  aug: "08",
+  september: "09",
+  sep: "09",
+  sept: "09",
+  october: "10",
+  oct: "10",
+  november: "11",
+  nov: "11",
+  december: "12",
+  dec: "12",
+};
 
-const BUDGET_AMOUNT_REGEX =
-  /\b(?:budget|cost\s+ceiling|max(?:imum)?\s+(?:budget|spend)|allocated\s+budget)\s+(?:is|of|capped\s+at|around)?\s*((?:₹|\$|€|£)\s*[\d,]+|\b[\d,]+\s*(?:inr|usd|eur|rupees?|dollars?)\b)/gi;
+const DEADLINE_WINDOW_REGEX =
+  /\b(?:(?:completed?|deliver(?:y|ed)?|launch(?:ed)?|finish(?:ed)?|due)\s+(?:within|by|in|on)\s+(?:\d+|one|two|three|four|five|six|seven|ten|next)\s+(?:days?|weeks?|months?)|(?:final\s+(?:delivery|launch)?\s*(?:deadline|date|is\s+(?:due|required))?|delivery\s+(?:required|date|deadline|is\s+due)|target\s+(?:launch|delivery)|due)\s*(?:is|on|by|for|due)?\s*(?:next\s+(?:week|month|quarter)|\d{1,2}\s+[a-z]+\s+20\d{2}|[a-z]+\s+\d{1,2}(?:,?\s+20\d{2})?|20\d{2}-\d{2}-\d{2})|\b(?:by|on)\s+(?:\d{1,2}\s+(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)(?:\s+20\d{2})?|(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|oct|nov|dec)\s+\d{1,2}(?:,?\s+20\d{2})?|20\d{2}-\d{2}-\d{2}))/gi;
+
+const BUDGET_AMOUNT_REGEX = new RegExp(
+  `\\b(?:fixed\\s+budget|total\\s+budget|budget|cost\\s+ceiling|max(?:imum)?\\s+(?:budget|spend)|allocated\\s+budget)\\s+(?:is|of|capped\\s+at|around|at|range(?:s)?\\s+(?:from|of)?)?\\s*((?:between\\s+)?(?:${CURRENCY_TOKEN})(?:\\s*(?:to|[-–—]|through|and)\\s*(?:(?:${CURRENCY_TOKEN})|[\\d,]+(?:\\.\\d{1,2})?))?)`,
+  "gi"
+);
 
 const FEATURE_POLARITY_AFFIRMATIVE =
   /\b(?:we\s+(?:need|require|want|must\s+have)|must\s+include|include)\s+(?:an?\s+)?([a-z][a-z0-9\s-]{3,36}?)(?=[.,;\n]|$)/gi;
@@ -56,12 +96,15 @@ export function looksLikeDistinctProjectMilestones(
       !MILESTONE_STAGE_PATTERN.test(q.quote)
   );
 
-  // Treat quotes as staggered milestones when one explicitly labels an early stage
-  // (e.g., prototype, wireframe, Phase 1 MVP) and another describes the subsequent/final launch.
   return earlyQuotes.length > 0 && laterQuotes.length > 0;
 }
 
-function normalizeTimeEstimateDays(text: string): number | null {
+/**
+ * Produces a comparable canonical key for either relative durations (`days:3`, `days:30`)
+ * or calendar dates (`cal:2027-01-15`, `cal:*-03-15`) so two distinct calendar launch dates
+ * reliably detect as conflicting while identical dates do not.
+ */
+export function normalizeDeadlineComparableKey(text: string): string | null {
   const lower = text.toLowerCase();
   const wordNum: Record<string, number> = {
     one: 1,
@@ -73,9 +116,36 @@ function normalizeTimeEstimateDays(text: string): number | null {
     seven: 7,
     ten: 10,
   };
-  if (/next\s+month/.test(lower)) return 30;
-  if (/next\s+week/.test(lower)) return 7;
-  if (/next\s+quarter/.test(lower)) return 90;
+  if (/next\s+month/.test(lower)) return "days:30";
+  if (/next\s+week/.test(lower)) return "days:7";
+  if (/next\s+quarter/.test(lower)) return "days:90";
+
+  const isoMatch = /\b(20\d{2})-(\d{2})-(\d{2})\b/.exec(lower);
+  if (isoMatch) {
+    return `cal:${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  }
+
+  const dmyMatch =
+    /\b(\d{1,2})\s+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)(?:\s+(20\d{2}))?\b/.exec(
+      lower
+    );
+  if (dmyMatch) {
+    const day = dmyMatch[1]!.padStart(2, "0");
+    const month = MONTH_MAP[dmyMatch[2]!] ?? "00";
+    const year = dmyMatch[3] ?? "*";
+    return `cal:${year}-${month}-${day}`;
+  }
+
+  const mdyMatch =
+    /\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\s+(\d{1,2})(?:,?\s+(20\d{2}))?\b/.exec(
+      lower
+    );
+  if (mdyMatch) {
+    const month = MONTH_MAP[mdyMatch[1]!] ?? "00";
+    const day = mdyMatch[2]!.padStart(2, "0");
+    const year = mdyMatch[3] ?? "*";
+    return `cal:${year}-${month}-${day}`;
+  }
 
   const unitMatch = /\b(\d+|one|two|three|four|five|six|seven|ten)\s+(days?|weeks?|months?)\b/.exec(
     lower
@@ -85,15 +155,10 @@ function normalizeTimeEstimateDays(text: string): number | null {
     const n = wordNum[rawNum] ?? Number(rawNum);
     const unit = unitMatch[2] ?? "";
     if (Number.isFinite(n)) {
-      if (unit.startsWith("day")) return n;
-      if (unit.startsWith("week")) return n * 7;
-      if (unit.startsWith("month")) return n * 30;
+      if (unit.startsWith("day")) return `days:${n}`;
+      if (unit.startsWith("week")) return `days:${n * 7}`;
+      if (unit.startsWith("month")) return `days:${n * 30}`;
     }
-  }
-
-  // Absolute calendar date counts as distinct timestamp tag
-  if (/\b\d{1,2}\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)\b/.test(lower)) {
-    return -1;
   }
 
   return null;
@@ -101,6 +166,11 @@ function normalizeTimeEstimateDays(text: string): number | null {
 
 function normalizeCurrencyAmount(text: string): string {
   return text.replace(/[^\d]/g, "");
+}
+
+function isSingleBudgetRangeExpression(text: string): boolean {
+  const regex = new RegExp(BUDGET_RANGE_REGEX.source, "i");
+  return regex.test(text);
 }
 
 function detectDeterministicContradictions(
@@ -121,7 +191,7 @@ function detectDeterministicContradictions(
     );
 
   // 1. Competing non-milestone delivery deadlines in the same request
-  const deadlineHits: Array<{ quote: EvidenceQuote; clause: string; norm: number | null }> = [];
+  const deadlineHits: Array<{ quote: EvidenceQuote; clause: string; key: string | null }> = [];
   const dRegex = new RegExp(DEADLINE_WINDOW_REGEX.source, "gi");
   let dMatch: RegExpExecArray | null = dRegex.exec(rawText);
   while (dMatch !== null) {
@@ -140,7 +210,9 @@ function detectDeterministicContradictions(
         deadlineHits.push({
           quote: ev,
           clause,
-          norm: normalizeTimeEstimateDays(clause),
+          key:
+            normalizeDeadlineComparableKey(slice) ??
+            normalizeDeadlineComparableKey(clause),
         });
       }
     }
@@ -153,7 +225,9 @@ function detectDeterministicContradictions(
       (candidate, idx) =>
         idx > 0 &&
         !spansOverlap(first.quote, candidate.quote) &&
-        first.norm !== candidate.norm &&
+        first.key !== null &&
+        candidate.key !== null &&
+        first.key !== candidate.key &&
         first.quote.quote.toLowerCase() !== candidate.quote.quote.toLowerCase()
     );
     if (conflicting && !alreadyCovered(first.quote, conflicting.quote)) {
@@ -169,22 +243,32 @@ function detectDeterministicContradictions(
     }
   }
 
-  // 2. Competing overall budget figures across clauses
+  // 2. Competing base fixed budget figures (never flagging valid single ranges or optional add-on spend)
   const budgetHits: Array<{ quote: EvidenceQuote; amount: string }> = [];
   const bRegex = new RegExp(BUDGET_AMOUNT_REGEX.source, "gi");
   let bMatch: RegExpExecArray | null = bRegex.exec(rawText);
   while (bMatch !== null) {
     const slice = rawText.slice(bMatch.index, bMatch.index + bMatch[0].length);
+    const valuePart = bMatch[1] ?? slice;
     const clause = extractLocalClause(
       rawText,
       bMatch.index,
       bMatch.index + slice.length
     );
-    const amountDigits = normalizeCurrencyAmount(bMatch[1] ?? slice);
-    if (amountDigits && !MILESTONE_STAGE_PATTERN.test(clause) && !CONDITIONAL_CONTEXT_PATTERN.test(clause)) {
-      const ev = findQuotationOccurrences(rawText, slice)[0];
-      if (ev) {
-        budgetHits.push({ quote: ev, amount: amountDigits });
+
+    if (
+      !isSingleBudgetRangeExpression(valuePart) &&
+      !isSingleBudgetRangeExpression(clause) &&
+      !MILESTONE_STAGE_PATTERN.test(clause) &&
+      !CONDITIONAL_CONTEXT_PATTERN.test(clause) &&
+      !OPTIONAL_SPEND_PATTERN.test(clause)
+    ) {
+      const amountDigits = normalizeCurrencyAmount(valuePart);
+      if (amountDigits) {
+        const ev = findQuotationOccurrences(rawText, slice)[0];
+        if (ev) {
+          budgetHits.push({ quote: ev, amount: amountDigits });
+        }
       }
     }
     bMatch = bRegex.exec(rawText);
@@ -199,7 +283,7 @@ function detectDeterministicContradictions(
       discovered.push({
         summary: "Potential conflict: Competing project budget amounts",
         explanation:
-          "Multiple conflicting fixed budget values appear without distinguishing phased or optional scope.",
+          "Multiple conflicting fixed budget values appear without distinguishing a range or optional scope.",
         statements: [
           { evidence: firstBudget.quote },
           { evidence: competingBudget.quote },
@@ -208,7 +292,7 @@ function detectDeterministicContradictions(
     }
   }
 
-  // 3. Direct affirmative vs negated inclusion contradiction on the SAME feature (ignoring distinct features & release-limited exclusions)
+  // 3. Direct affirmative vs negated inclusion contradiction on the SAME feature
   const affirmativeFeatures: Array<{ subject: string; quote: EvidenceQuote }> = [];
   const aRegex = new RegExp(FEATURE_POLARITY_AFFIRMATIVE.source, "gi");
   let aMatch: RegExpExecArray | null = aRegex.exec(rawText);
@@ -262,27 +346,20 @@ function detectDeterministicContradictions(
     nMatch = nRegex.exec(rawText);
   }
 
-  // 4. Conflicting explicit project type statements (e.g., "business website" vs "personal portfolio website" or "e-commerce store")
-  const typeHits = findExplicitProjectTypeHits(rawText);
-  const distinctTypeKinds = new Set(typeHits.map((h) => h.kind));
-  const isCompanionMobileAndWeb =
-    distinctTypeKinds.size === 2 &&
-    distinctTypeKinds.has("Mobile application") &&
-    distinctTypeKinds.has("Web application") &&
-    !/\b(?:instead(?:\s+of)?|actually|rather\s+than|not\s+a|not\s+an)\b/i.test(
-      rawText
-    );
-  if (distinctTypeKinds.size >= 2 && !isCompanionMobileAndWeb && typeHits[0] && typeHits[1]) {
+  // 4. Genuinely conflicting explicit project type declarations (delegates cleanly to project-context rules)
+  const resolvedContext = recognizeProjectContext(rawText);
+  if (resolvedContext.hasConflictingTypes) {
+    const typeHits = findExplicitProjectTypeHits(rawText);
     const firstType = typeHits[0];
-    const secondType = typeHits.find((h) => h.kind !== firstType.kind);
-    if (secondType) {
+    const secondType = typeHits.find((h) => firstType && h.kind !== firstType.kind);
+    if (firstType && secondType) {
       const evA = findQuotationOccurrences(rawText, firstType.quote)[0];
       const evB = findQuotationOccurrences(rawText, secondType.quote)[0];
       if (evA && evB && !spansOverlap(evA, evB) && !alreadyCovered(evA, evB)) {
         discovered.push({
           summary: `Potential conflict: Competing project types (${firstType.kind} vs. ${secondType.kind})`,
           explanation:
-            "The client request explicitly declares multiple conflicting project types; confirm the primary deliverable before locking scope.",
+            "The client request explicitly declares competing project alternatives; confirm the primary deliverable before locking scope.",
           statements: [{ evidence: evA }, { evidence: evB }],
         });
       }
@@ -297,8 +374,8 @@ function detectDeterministicContradictions(
 
 /**
  * Validates AI-flagged potential contradictions conservatively (requiring two grounded quotes
- * and filtering phased milestones) and augments with deterministic conflict checks for
- * competing deadlines, competing budgets, and same-feature polarity contradictions.
+ * and filtering phased milestones, compatible project modules/delivery forms, and valid single
+ * budget ranges) and augments with deterministic conflict detection.
  */
 export function evaluatePotentialContradictions(
   rawText: string,
@@ -314,6 +391,8 @@ export function evaluatePotentialContradictions(
   const milestoneNotes: string[] = [];
   const ungroundedWarnings: string[] = [];
   let ungroundedCount = 0;
+
+  const projectContext = recognizeProjectContext(rawText);
 
   rawConflicts.forEach((conflict, idx) => {
     const { matched, ungroundedCount: dropped } = resolveQuotes(
@@ -334,6 +413,28 @@ export function evaluatePotentialContradictions(
       milestoneNotes.push(
         `Staggered milestone statements preserved without marking as a conflict: "${matched[0].quote}" alongside "${matched[1].quote}". Verify milestone schedule breakdown.`
       );
+      return;
+    }
+
+    const combinedConflictHeader = `${conflict.summary} ${conflict.explanation}`.toLowerCase();
+    const looksLikeProjectTypeConflictClaim =
+      /\b(?:project\s+type|competing.*(?:website|app|system|saas|store)|vs\.?|compatible)\b/i.test(
+        combinedConflictHeader
+      ) &&
+      !/\b(?:budget|deadline|timeline|delivery|payment|login|date)\b/i.test(
+        combinedConflictHeader
+      );
+
+    if (looksLikeProjectTypeConflictClaim && !projectContext.hasConflictingTypes) {
+      return;
+    }
+
+    if (
+      /\bbudget\b/i.test(combinedConflictHeader) &&
+      !hasDistinctConflictingBudgetAmounts(
+        matched.map((m) => extractLocalClause(rawText, m.startOffset, m.endOffset)).join(". ")
+      )
+    ) {
       return;
     }
 

@@ -55,7 +55,7 @@ const CORE_WEB_MISSING_TEMPLATES: readonly MissingDecisionTemplate[] = [
     rationale: "Prevents delivery blockers awaiting copy, assets, or CSV data.",
     topicKey: "content",
     satisfiedPattern:
-      /\b(we\s+will\s+provide|client\s+will\s+provide|ready\s+before\s+kickoff|content\s+is\s+ready|copywriting|copy\s+and\s+images)\b/i,
+      /\b(?:(?:we|client)\s+will\s+(?:provide|supply|deliver|furnish|share)|ready\s+before\s+kickoff|content\s+is\s+ready|copywriting|copy\s+and\s+(?:images|photographs|photos|media|assets))\b/i,
   },
   {
     category: "acceptance_criteria",
@@ -327,6 +327,17 @@ function hasExistingTopicOrCategory(
       (reqText.includes("login") || reqText.includes("auth"))
     ) {
       return true;
+    }
+    if (req.status === "confirmed") {
+      if (
+        (template.topicKey === "hosting" && req.category === "hosting_deployment") ||
+        (template.topicKey === "content" && req.category === "content_ownership") ||
+        (template.topicKey === "acceptance" && req.category === "acceptance_criteria") ||
+        (template.topicKey === "revisions" && req.category === "revisions") ||
+        (template.topicKey === "design" && req.category === "design")
+      ) {
+        return true;
+      }
     }
   }
 

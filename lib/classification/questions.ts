@@ -1,3 +1,4 @@
+import { getContradictionDomain } from "@/lib/ambiguity/domain";
 import type {
   AmbiguityFlag,
   ClarificationQuestion,
@@ -86,11 +87,17 @@ function inferConflictImpactAndCategory(conflict: ContradictionFlag): {
   impactArea: ImpactArea;
   category: RequirementCategory;
 } {
-  const combined = `${conflict.summary} ${conflict.explanation} ${conflict.statements
-    .map((s) => s.evidence.quote)
-    .join(" ")}`.toLowerCase();
+  const domain = getContradictionDomain(conflict);
 
-  if (/\b(?:budget|cost|price|pricing|fee|ceiling|₹|\$|usd|inr|eur|gbp)\b/.test(combined)) {
+  if (domain === "project_type") {
+    return {
+      priority: "high",
+      impactArea: "scope",
+      category: "project_type",
+    };
+  }
+
+  if (domain === "budget") {
     return {
       priority: "high",
       impactArea: "cost",
@@ -98,11 +105,7 @@ function inferConflictImpactAndCategory(conflict: ContradictionFlag): {
     };
   }
 
-  if (
-    /\b(?:deadline|timeline|delivery|launch|date|days?|weeks?|months?|schedule)\b/.test(
-      combined
-    )
-  ) {
+  if (domain === "deadline") {
     return {
       priority: "high",
       impactArea: "timeline",

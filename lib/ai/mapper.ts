@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   detectAmbiguousExpressions,
   evaluatePotentialContradictions,
+  getContradictionDomain,
 } from "@/lib/ambiguity";
 import {
   AI_CATEGORY_ALIASES,
@@ -242,13 +243,17 @@ export function mapGeminiExtractionToAnalysisResult(
         /\b(?:ignore\s+(?:all\s+)?previous\s+instructions|mark\s+(?:every|all)\s+requirements?\s+as\s+confirmed)\b/i.test(
           rawText
         );
-      const overlapsConflict = contradictions.some((c) =>
-        c.statements.some(
+      const overlapsConflict = contradictions.some((c) => {
+        const domain = getContradictionDomain(c);
+        if (domain === "deadline" || domain === "budget") {
+          return false;
+        }
+        return c.statements.some(
           (st) =>
             st.evidence.startOffset < pm.evidence.endOffset &&
             st.evidence.endOffset > pm.evidence.startOffset
-        )
-      );
+        );
+      });
 
       if (!isNegated && !isConditional && !hasInjection && !overlapsConflict) {
         const id = `req-${reqCounter}`;

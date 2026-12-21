@@ -1,3 +1,7 @@
+import {
+  getContradictionDomain,
+  hasDistinctConflictingBudgetAmounts,
+} from "@/lib/ambiguity/domain";
 import { looksLikeDistinctProjectMilestones } from "@/lib/ambiguity";
 import { hasNamedPageInventory } from "@/lib/classification/missing-decisions";
 import type { ProjectContextInfo } from "@/lib/classification/project-context";
@@ -128,15 +132,11 @@ export function buildPhase5Readiness(
     const hasBudgetSplitInConfirmed =
       def.id === "budget" &&
       confirmedSignals.length > 1 &&
-      new Set(
+      hasDistinctConflictingBudgetAmounts(
         confirmedSignals
-          .flatMap((sig) =>
-            `${sig.description} ${sig.evidence.map((e) => e.quote).join(" ")}`
-              .match(/(?:₹|\$|€|£|\binr\b|\busd\b|\beur\b)\s*[\d,]+|\b[\d,]+\s*(?:inr|usd|eur|rupees?|dollars?)\b/gi) ?? []
-          )
-          .map((m) => m.replace(/[^\d]/g, ""))
-          .filter(Boolean)
-      ).size > 1;
+          .map((sig) => `${sig.description} ${sig.evidence.map((e) => e.quote).join(" ")}`)
+          .join(". ")
+      );
 
     const deadlineEvidenceQuotes = confirmedSignals.flatMap(
       (sig) => sig.evidence
@@ -157,17 +157,15 @@ export function buildPhase5Readiness(
       hasBudgetSplitInConfirmed ||
       hasDeadlineSplitInConfirmed ||
       contradictions.some((c) => {
-        const conflictText = `${c.summary} ${c.explanation}`;
-        if (
-          def.id === "deadline" &&
-          /\b(?:deadline|timeline|delivery|days?|weeks?|months?|schedule)\b/i.test(
-            conflictText
-          )
-        ) {
-          return true;
+        const domain = getContradictionDomain(c);
+        if (def.id === "deadline") {
+          return domain === "deadline";
         }
-        if (def.id === "budget" && /\bbudget\b/i.test(conflictText)) {
-          return true;
+        if (def.id === "budget") {
+          return domain === "budget";
+        }
+        if (domain === "deadline" || domain === "budget") {
+          return false;
         }
         return c.statements.some((st) =>
           matchingReqs.some(

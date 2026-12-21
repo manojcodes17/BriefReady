@@ -8,7 +8,9 @@ export {
   AI_CATEGORY_ALIASES,
   findExplicitProjectTypeHits,
   recognizeProjectContext,
+  stripCompanionModulePhrases,
   stripPageNameAndSectionMentions,
+  type ExplicitProjectTypeHit,
   type ProjectContextInfo,
   type ProjectContextKind,
 } from "@/lib/classification/project-context";
