@@ -578,10 +578,10 @@ describe("P0 Gemini API reliability, error categorization, retry bounds, and saf
 
   it("13. logs strictly sanitized diagnostic metadata on failures with zero secrets, headers, prompts, or client text", async () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const secretKey = "AIzaSyCONFIDENTIAL_SECRET_KEY_123456789";
+    const syntheticCredential = "briefready-synthetic-test-credential-do-not-use";
     const confidentialClientText =
       "CONFIDENTIAL_PROJECT_PROMPT_SECRET Build an internal payroll tool.";
-    process.env.GEMINI_API_KEY = secretKey;
+    process.env.GEMINI_API_KEY = syntheticCredential;
 
     generateContentMock.mockRejectedValue(
       new ApiError({
@@ -589,7 +589,7 @@ describe("P0 Gemini API reliability, error categorization, retry bounds, and saf
         message: JSON.stringify({
           error: {
             code: 503,
-            message: `Authorization Bearer ${secretKey} failed echoing ${confidentialClientText}`,
+            message: `Authorization Bearer ${syntheticCredential} failed echoing ${confidentialClientText}`,
             status: "UNAVAILABLE",
           },
         }),
@@ -601,7 +601,7 @@ describe("P0 Gemini API reliability, error categorization, retry bounds, and saf
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${secretKey}`,
+          Authorization: `Bearer ${syntheticCredential}`,
         },
         body: JSON.stringify({ requestText: confidentialClientText }),
       })
@@ -613,12 +613,12 @@ describe("P0 Gemini API reliability, error categorization, retry bounds, and saf
     expect(reqId).toBeTruthy();
 
     const responseText = await res.text();
-    expect(responseText).not.toContain(secretKey);
+    expect(responseText).not.toContain(syntheticCredential);
     expect(responseText).not.toContain("CONFIDENTIAL_PROJECT_PROMPT_SECRET");
 
     expect(errSpy).toHaveBeenCalledTimes(1);
     const loggedArgs = errSpy.mock.calls[0]?.map((a) => String(a)).join(" ") ?? "";
-    expect(loggedArgs).not.toContain(secretKey);
+    expect(loggedArgs).not.toContain(syntheticCredential);
     expect(loggedArgs).not.toContain("Bearer");
     expect(loggedArgs).not.toContain("CONFIDENTIAL_PROJECT_PROMPT_SECRET");
     expect(loggedArgs).not.toContain("systemInstruction");
