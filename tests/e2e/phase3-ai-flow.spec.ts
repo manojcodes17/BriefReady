@@ -1026,7 +1026,7 @@ test.describe("Phase 3 live intake workflow (mocked /api/analyze integration)", 
     await page.getByRole("button", { name: "Save item" }).click();
 
     await expect(
-      page.getByText("Customer login with email verification")
+      page.getByText("Customer login with email verification").first()
     ).toBeVisible();
     await expect(
       page.getByText("Note: Verify SMTP provider before sprint 1")

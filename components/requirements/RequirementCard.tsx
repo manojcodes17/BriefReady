@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { SourceLabel } from "@/components/shared/SourceLabel";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { RequirementCodeBadge } from "@/components/traceability/traceability-badges";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { EvidenceQuote, Requirement } from "@/types/brief";
@@ -34,6 +35,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 interface RequirementCardProps {
   requirement: Requirement;
+  requirementCode?: string;
   isSelected: boolean;
   activeEvidence: EvidenceQuote | null;
   onSelect: () => void;
@@ -43,6 +45,7 @@ interface RequirementCardProps {
 
 export function RequirementCard({
   requirement,
+  requirementCode,
   isSelected,
   activeEvidence,
   onSelect,
@@ -59,8 +62,9 @@ export function RequirementCard({
 
   return (
     <article
+      id={`requirement-${requirement.id}`}
       className={cn(
-        "rounded-xl border bg-card p-4 transition-[border-color,background-color] duration-150",
+        "scroll-mt-24 rounded-xl border bg-card p-4 transition-[border-color,background-color] duration-150",
         isSelected
           ? "border-primary bg-card ring-1 ring-primary/40"
           : "border-border hover:border-input"
@@ -72,9 +76,12 @@ export function RequirementCard({
           onClick={onSelect}
           className="flex-1 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
-          <span className="text-xs font-medium text-muted-foreground">
-            {categoryLabel}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {requirementCode && <RequirementCodeBadge code={requirementCode} />}
+            <span className="text-xs font-medium text-muted-foreground">
+              {categoryLabel}
+            </span>
+          </div>
           <h3 className="mt-0.5 font-heading text-base font-semibold text-foreground">
             {requirement.title}
           </h3>

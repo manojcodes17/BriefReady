@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, FilterX, Info } from "lucide-react";
+import { ArrowRight, FilterX, GitBranch, Info } from "lucide-react";
 import { WorkspacePageFrame } from "@/components/animations/MotionPrimitives";
 import { OriginalRequestViewer } from "@/components/evidence/OriginalRequestViewer";
 import { AmbiguityWarnings } from "@/components/requirements/AmbiguityWarnings";
@@ -25,6 +25,7 @@ export default function ReviewPage() {
   );
 
   const analysisResult = useBriefStore((state) => state.analysisResult);
+  const requirementCodeMap = useBriefStore((state) => state.requirementCodeMap);
   const selectedRequirementId = useBriefStore(
     (state) => state.selectedRequirementId
   );
@@ -210,6 +211,7 @@ export default function ReviewPage() {
             <RequirementCard
               key={req.id}
               requirement={req}
+              requirementCode={requirementCodeMap[req.id]}
               isSelected={selectedRequirementId === req.id}
               activeEvidence={selectedEvidence}
               onSelect={() => selectRequirement(req.id)}
@@ -253,6 +255,12 @@ export default function ReviewPage() {
 
         {analysisResult && (
           <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="default" className="min-h-10">
+              <Link href="/brief#traceability-matrix">
+                <GitBranch className="size-4" aria-hidden="true" />
+                <span>Traceability Matrix</span>
+              </Link>
+            </Button>
             <Button asChild variant="outline" size="default" className="min-h-10">
               <Link href="/brief">
                 <span>Open Project Brief</span>

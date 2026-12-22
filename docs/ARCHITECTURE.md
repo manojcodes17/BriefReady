@@ -7,8 +7,8 @@ BriefReady is a Next.js App Router application structured around strict separati
 - **Presentation & Routing (`app/`, `components/`):**
   - `/` — Client intake and product overview.
   - `/review` — Split-screen original request and requirement verification workspace.
-  - `/brief` — Editable project brief, scope-lock view, and deliverables checklist.
-  - `/questions` — Impact-prioritized clarification questions and client message builder.
+  - `/brief` — Editable project brief, scope-lock view, deliverables checklist, and interactive Phase 13 requirement traceability matrix (`#traceability-matrix`).
+  - `/questions` — Impact-prioritized clarification questions, `REQ-###` scope cross-links, and client message builder.
 - **Server API (`app/api/analyze/route.ts`):**
   - Executes on the Node.js runtime.
   - Keeps `GEMINI_API_KEY` and model configuration isolated server-side.
@@ -20,7 +20,8 @@ BriefReady is a Next.js App Router application structured around strict separati
   - `classification/` — Project context recognition (`project-context.ts`), independent capability splitter (`feature-splitter.ts`), question-framed missing decision enrichment with page-inventory validation (`missing-decisions.ts`), requirement deduplication (`dedupe.ts`), impact-prioritized multi-bucket topic-deduplicated clarification question synthesis & deterministic client message builder (`questions.ts`), and Phase 5–6 deterministic readiness settlement (`readiness.ts`).
   - `ambiguity/` — Comprehensive subjective expression detection (`vague-terms.ts`, including `"similar to another website"` reference comparisons) and milestone-safe + deterministic conflict validation (`contradictions.ts` for deadlines, budgets, and same-feature polarity).
   - `evidence/` — Deterministic verification engine (`quotations.ts` exact + whitespace-normalized offset mapping, `semantics.ts` clause-level negation/conditionality/numeric/lexical/date/budget/injection checks, and `verifier.ts` candidate verification into `ConfirmedRequirement` / `UnclearRequirement` / `MissingRequirement`).
-  - `generators/` — Deterministic confirmed brief and deliverables generator (`brief-generator.ts`) invoked by `lib/ai/mapper.ts`, alongside plain-text export formatters (`text-export.ts`) that keep task-progress checklists distinct from client sign-off.
+  - `generators/` — Deterministic confirmed brief and deliverables generator (`brief-generator.ts`) invoked by `lib/ai/mapper.ts`, alongside plain-text export formatters (`text-export.ts`, including `formatTraceabilitySummaryText`) that keep task-progress checklists distinct from client sign-off.
+  - `traceability/` — Deterministic Phase 13 traceability engine (`identifiers.ts`, `acceptance.ts`, `relationships.ts`, `coverage.ts`, `export-document.ts`, `engine.ts`, `index.ts`) computing invariant `REQ-###` identifiers, verified relationship graphs, orphan deliverable checks, 4-origin acceptance criteria intelligence, transparent numerator/denominator coverage, session change tracking, and reusable `BriefExportDocument` snapshots for Phase 13.1 PDF export without extra Gemini API calls.
 
 ## 2. Data Flow & AI Processing Pipeline
 
@@ -97,4 +98,4 @@ Categories marked `not_applicable` are excluded from `applicableTotal` with an e
 
 ## 7. State Management
 
-`store/brief-store.ts` manages `rawRequest`, `analysisStatus`, `analysisResult`, `editedBrief`, `selectedRequirementId`, `selectedEvidence`, `statusFilter`, `checklistProgress`, `hasManualEdits`, and `error`. Editing any brief section marks `isEdited: true` and `sourceType: "user_edited"`, preventing modified prose from inheriting `client_stated` evidence status. User additions go exclusively into `scopeOfWork.userProposedAdditions`.
+`store/brief-store.ts` manages `rawRequest`, `analysisStatus`, `analysisResult`, `editedBrief`, `selectedRequirementId`, `selectedEvidence`, `statusFilter`, `checklistProgress`, `hasManualEdits`, `requirementCodeMap`, `nextRequirementNumber`, `requirementChangeHistory`, and `error`. Editing any brief section or confirmed requirement marks `isEdited: true`, records a pending-approval entry in `requirementChangeHistory` with preserved client quotations, and prevents modified prose from inheriting `client_stated` evidence status. User additions go exclusively into `scopeOfWork.userProposedAdditions` with monotonic `REQ-###` codes never reused within the same active session after removal or `resetBriefToGenerated()`.

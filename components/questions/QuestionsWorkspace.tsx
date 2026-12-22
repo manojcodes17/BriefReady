@@ -13,6 +13,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { CopyButton } from "@/components/shared/CopyButton";
+import { RequirementCodeBadge } from "@/components/traceability/traceability-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,6 +72,7 @@ const PRIORITY_META: Record<
 function QuestionCard({
   question,
   relatedRequirements,
+  requirementCodeMap,
   expanded,
   includedInMessage,
   onToggleExpanded,
@@ -78,6 +80,7 @@ function QuestionCard({
 }: {
   question: ClarificationQuestion;
   relatedRequirements: readonly Requirement[];
+  requirementCodeMap?: Record<string, string>;
   expanded: boolean;
   includedInMessage: boolean;
   onToggleExpanded: (id: string) => void;
@@ -89,7 +92,10 @@ function QuestionCard({
   const Icon = meta.icon;
 
   return (
-    <article className="rounded-xl border border-border bg-card p-4 transition-[border-color] duration-150 hover:border-input">
+    <article
+      id={`question-${question.id}`}
+      className="scroll-mt-24 rounded-xl border border-border bg-card p-4 transition-[border-color] duration-150 hover:border-input"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -164,14 +170,19 @@ function QuestionCard({
           {relatedRequirements.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2">
               <span className="font-medium text-foreground">Related scope items:</span>
-              {relatedRequirements.map((req) => (
-                <span
-                  key={req.id}
-                  className="rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground"
-                >
-                  {req.title}
-                </span>
-              ))}
+              {relatedRequirements.map((req) => {
+                const code = requirementCodeMap?.[req.id];
+                return (
+                  <Link
+                    key={req.id}
+                    href="/brief#traceability-matrix"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-input hover:text-foreground"
+                  >
+                    {code && <RequirementCodeBadge code={code} />}
+                    <span>{req.title}</span>
+                  </Link>
+                );
+              })}
             </div>
           )}
         </div>
@@ -184,6 +195,7 @@ interface QuestionsWorkspaceProps {
   analysis: AnalysisResult;
   editedBrief: ProjectBrief;
   checklistProgress: Record<string, boolean>;
+  requirementCodeMap?: Record<string, string>;
   clientMessageDraft: string;
   includedQuestionIds: readonly string[];
   isClientMessageEdited: boolean;
@@ -197,6 +209,7 @@ export function QuestionsWorkspace({
   analysis,
   editedBrief,
   checklistProgress,
+  requirementCodeMap,
   clientMessageDraft,
   includedQuestionIds,
   isClientMessageEdited,
@@ -370,6 +383,7 @@ export function QuestionsWorkspace({
                         key={question.id}
                         question={question}
                         relatedRequirements={relatedReqs}
+                        requirementCodeMap={requirementCodeMap}
                         expanded={
                           expandedOverrides[question.id] ??
                           question.priority === "high"

@@ -1,7 +1,8 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
-import { ArrowRight, RotateCcw } from "lucide-react";
+import { ArrowRight, GitBranch, RotateCcw } from "lucide-react";
 import { WorkspacePageFrame } from "@/components/animations/MotionPrimitives";
 import { BriefEditor } from "@/components/editor/BriefEditor";
 import { DeliverablesChecklist } from "@/components/editor/DeliverablesChecklist";
@@ -10,11 +11,13 @@ import { CopyButton } from "@/components/shared/CopyButton";
 import { HumanReviewBanner } from "@/components/shared/HumanReviewBanner";
 import { MissingAnalysisState } from "@/components/shared/MissingAnalysisState";
 import { PreviewFixtureBanner } from "@/components/shared/PreviewFixtureBanner";
+import { TraceabilityWorkspace } from "@/components/traceability/TraceabilityWorkspace";
 import { Button } from "@/components/ui/button";
 import {
   formatAllOutputsText,
   formatProjectBriefText,
 } from "@/lib/generators/text-export";
+import { buildTraceabilityMatrix } from "@/lib/traceability";
 import { useBriefStore } from "@/store/brief-store";
 
 export default function BriefPage() {
@@ -26,6 +29,13 @@ export default function BriefPage() {
     (state) => state.isClientMessageEdited
   );
   const hasManualEdits = useBriefStore((state) => state.hasManualEdits);
+  const requirementCodeMap = useBriefStore((state) => state.requirementCodeMap);
+  const nextRequirementNumber = useBriefStore(
+    (state) => state.nextRequirementNumber
+  );
+  const requirementChangeHistory = useBriefStore(
+    (state) => state.requirementChangeHistory
+  );
   const updateBriefSection = useBriefStore((state) => state.updateBriefSection);
   const updateBriefListItem = useBriefStore((state) => state.updateBriefListItem);
   const removeBriefListItem = useBriefStore((state) => state.removeBriefListItem);
@@ -38,6 +48,9 @@ export default function BriefPage() {
   const toggleDeliverable = useBriefStore((state) => state.toggleDeliverable);
   const resetBriefToGenerated = useBriefStore(
     (state) => state.resetBriefToGenerated
+  );
+  const selectEvidenceQuote = useBriefStore(
+    (state) => state.selectEvidenceQuote
   );
 
   const briefText = editedBrief ? formatProjectBriefText(editedBrief) : "";
@@ -63,6 +76,24 @@ export default function BriefPage() {
       ).length
     : 0;
 
+  const traceability = useMemo(() => {
+    if (!analysisResult || !editedBrief) return null;
+    return buildTraceabilityMatrix(analysisResult, {
+      editedBrief,
+      checklistProgress,
+      requirementCodeMap,
+      nextRequirementNumber,
+      changeHistory: requirementChangeHistory,
+    });
+  }, [
+    analysisResult,
+    editedBrief,
+    checklistProgress,
+    requirementCodeMap,
+    nextRequirementNumber,
+    requirementChangeHistory,
+  ]);
+
   return (
     <WorkspacePageFrame className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -78,6 +109,12 @@ export default function BriefPage() {
 
         {editedBrief && analysisResult && (
           <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" className="min-h-10 gap-1.5">
+              <a href="#traceability-matrix">
+                <GitBranch className="size-4" aria-hidden="true" />
+                <span>Traceability Matrix</span>
+              </a>
+            </Button>
             <CopyButton
               text={briefText}
               label="Copy Project Brief"
@@ -131,8 +168,16 @@ export default function BriefPage() {
             deliverables={analysisResult.deliverables}
             checklistProgress={checklistProgress}
             pendingEditedCount={pendingEditedCount}
+            requirementCodeMap={requirementCodeMap}
             onToggleDeliverable={toggleDeliverable}
           />
+
+          {traceability && (
+            <TraceabilityWorkspace
+              traceability={traceability}
+              onInspectEvidence={selectEvidenceQuote}
+            />
+          )}
 
           <div className="flex justify-end">
             <Button asChild variant="outline" size="lg" className="min-h-11">

@@ -3,6 +3,7 @@
 import { ClipboardCheck, Quote } from "lucide-react";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { SourceLabel } from "@/components/shared/SourceLabel";
+import { RequirementCodeBadge } from "@/components/traceability/traceability-badges";
 import {
   Card,
   CardContent,
@@ -19,6 +20,7 @@ interface DeliverablesChecklistProps {
   deliverables: readonly Deliverable[];
   checklistProgress: Record<string, boolean>;
   pendingEditedCount?: number;
+  requirementCodeMap?: Record<string, string>;
   onToggleDeliverable: (id: string) => void;
 }
 
@@ -26,6 +28,7 @@ export function DeliverablesChecklist({
   deliverables,
   checklistProgress,
   pendingEditedCount = 0,
+  requirementCodeMap,
   onToggleDeliverable,
 }: DeliverablesChecklistProps) {
   const completedCount = deliverables.filter(
@@ -89,14 +92,17 @@ export function DeliverablesChecklist({
           <div className="space-y-3">
             {deliverables.map((item) => {
               const checked = checklistProgress[item.id] ?? item.completed;
-              const checkboxId = `deliverable-${item.id}`;
+              const checkboxId = `deliverable-checkbox-${item.id}`;
+              const reqCode = item.supportingRequirementId
+                ? requirementCodeMap?.[item.supportingRequirementId]
+                : undefined;
 
               return (
-                <label
+                <div
                   key={item.id}
-                  htmlFor={checkboxId}
+                  id={`deliverable-${item.id}`}
                   className={cn(
-                    "flex cursor-pointer items-start gap-3.5 rounded-lg border p-4 transition-[border-color,background-color] duration-150",
+                    "flex scroll-mt-24 items-start gap-3.5 rounded-lg border p-4 transition-[border-color,background-color] duration-150",
                     checked
                       ? "border-status-confirmed-border bg-status-confirmed-bg/35"
                       : "border-border bg-background/60 hover:border-input"
@@ -110,17 +116,29 @@ export function DeliverablesChecklist({
                   />
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
+                      <label
+                        htmlFor={checkboxId}
                         className={cn(
-                          "font-heading text-sm font-semibold break-words",
+                          "cursor-pointer font-heading text-sm font-semibold break-words",
                           checked
                             ? "text-muted-foreground line-through"
                             : "text-foreground"
                         )}
                       >
                         {item.title}
-                      </span>
-                      <SourceLabel sourceType={item.sourceType} />
+                      </label>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {reqCode && (
+                          <a
+                            href="#traceability-matrix"
+                            aria-label={`View ${reqCode} in traceability matrix`}
+                            className="inline-flex min-h-6 items-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                          >
+                            <RequirementCodeBadge code={reqCode} />
+                          </a>
+                        )}
+                        <SourceLabel sourceType={item.sourceType} />
+                      </div>
                     </div>
                     <p className="break-words text-sm text-muted-foreground">
                       {item.description}
@@ -135,7 +153,7 @@ export function DeliverablesChecklist({
                       </span>
                     </p>
                   </div>
-                </label>
+                </div>
               );
             })}
           </div>

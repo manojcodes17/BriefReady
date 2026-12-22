@@ -206,7 +206,7 @@ test.describe("BriefReady Phase 2 UI/UX verification", () => {
 
     await page.getByLabel("Proposed addition").fill("Staging preview URL");
     await page.getByRole("button", { name: "Add proposal" }).click();
-    await expect(page.getByText("Staging preview URL")).toBeVisible();
+    await expect(page.getByText("Staging preview URL").first()).toBeVisible();
 
     await page
       .getByRole("checkbox", { name: /Five-page website build/i })

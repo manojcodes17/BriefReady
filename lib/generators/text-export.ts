@@ -5,6 +5,7 @@ import type {
   Deliverable,
   ProjectBrief,
 } from "@/types/brief";
+import type { TraceabilityMatrixResult } from "@/types/traceability";
 
 function formatSourceTag(sourceType: BriefListItem["sourceType"], isEdited: boolean): string {
   if (isEdited || sourceType === "user_edited") {
@@ -192,4 +193,65 @@ export function formatAllOutputsText(
     "# Client Clarification Message",
     clientMessage,
   ].join("\n");
+}
+
+export function formatTraceabilitySummaryText(
+  traceability: TraceabilityMatrixResult
+): string {
+  const { coverage, rows, acceptanceCriteria, changeHistory } = traceability;
+  const header = [
+    "# Requirement Traceability Summary",
+    "Note: Traceability coverage reflects evidence and scope linkage — separate from deliverable progress or client acceptance.",
+    "",
+    "## Coverage Metrics",
+    `- ${coverage.confirmedWithEvidence.label}`,
+    `- ${coverage.deliverablesLinkedToVerified.label}`,
+    `- ${coverage.deliverablesWithAcceptanceCriteria.label}`,
+    `- ${coverage.unresolvedWithQuestions.label}`,
+    `- ${coverage.deliverablesWithoutVerifiedSource.label}`,
+    `- ${coverage.deliverableCompletionProgress.label}`,
+  ];
+
+  const rowLines = rows.map((row) => {
+    const quoteSnippet = row.evidence[0]?.quote
+      ? `"${row.evidence[0].quote}"`
+      : "No client quote";
+    const delText =
+      row.linkedDeliverables.length > 0
+        ? row.linkedDeliverables.map((d) => d.title).join("; ")
+        : "None";
+    const qText =
+      row.linkedQuestions.length > 0
+        ? `${row.linkedQuestions.length} question(s)`
+        : "None";
+    const pendingTag = row.pendingApproval ? " [Pending client approval]" : "";
+    return `- ${row.requirementCode} [${row.status} · ${row.scopeStatus}] ${row.title}${pendingTag} | Evidence: ${quoteSnippet} | Deliverables: ${delText} | Questions: ${qText}`;
+  });
+
+  const accLines =
+    acceptanceCriteria.length > 0
+      ? [
+          "",
+          "## Acceptance Criteria Origins",
+          ...acceptanceCriteria.map(
+            (a) => `- [${a.origin} · ${a.status}] ${a.text}`
+          ),
+        ]
+      : [];
+
+  const chgLines =
+    changeHistory.length > 0
+      ? [
+          "",
+          "## Session Change History",
+          ...changeHistory.map(
+            (c) =>
+              `- ${c.requirementCode} (${c.modificationType}): "${c.originalValue}" -> "${c.modifiedValue}" [${c.pendingApproval ? "Pending client approval" : "Restored to client wording"}]`
+          ),
+        ]
+      : [];
+
+  return [...header, "", "## Traceability Rows", ...rowLines, ...accLines, ...chgLines].join(
+    "\n"
+  );
 }
