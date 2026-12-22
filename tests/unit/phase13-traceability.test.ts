@@ -12,6 +12,7 @@ import {
   formatRequirementCode,
   isValidatedQuestionLink,
   isVerifiedMeasurableAcceptanceRequirement,
+  matchAcceptanceCriteriaToItem,
 } from "@/lib/traceability";
 import { useBriefStore } from "@/store/brief-store";
 import type {
@@ -768,7 +769,7 @@ describe("Phase 13 — Requirement Traceability Intelligence", () => {
       total: 3,
       label: "3 of 3 deliverables linked to active verified requirements",
     });
-    expect(matrix.coverage.deliverablesWithAcceptanceCriteria.count).toBe(2);
+    expect(matrix.coverage.deliverablesWithAcceptanceCriteria.count).toBe(1);
     expect(matrix.coverage.deliverablesWithAcceptanceCriteria.total).toBe(3);
 
     const emptyScenario: AnalysisResult = {
@@ -1366,5 +1367,315 @@ describe("Phase 13 — Requirement Traceability Intelligence", () => {
     });
     expect(matrix.coverage.deliverablesWithAcceptanceCriteria.count).toBe(0);
     expect(matrix.orphanDeliverables.map((d) => d.id)).toContain("del-load");
+  });
+
+  it("prevents cross-component acceptance leakage across triggered notifications/emails while preserving explicit multi-component and shared criteria", () => {
+    const base = createRichTraceabilityScenario();
+    const checkedAt = "2026-12-22T06:00:00.000Z";
+    const text = [
+      "Five-page business website homepage.",
+      "Online appointment booking.",
+      "Automated confirmation emails sent upon booking.",
+      "REST API endpoints.",
+      "Automated notification emails triggered by an API.",
+      "User alerts linked to homepage actions.",
+      "Online payment processing checkout.",
+      "Payment receipt emails sent after checkout.",
+      "Appointment booking must pass mobile Lighthouse accessibility >= 95.",
+      "The API response time must remain below 300 milliseconds.",
+      "The homepage must load within two seconds.",
+      "Payment processing must complete within two seconds.",
+      "Payment processing and payment receipt emails must complete within two seconds.",
+      "All web pages and booking forms must pass mobile WCAG AA >= 95.",
+      "The system must support 500 concurrent users.",
+    ].join("\n");
+
+    const q = (needle: string) => makeQuote(text, needle);
+    const makeConfReq = (
+      id: string,
+      category: Requirement["category"],
+      title: string,
+      description: string,
+      quoteNeedle: string
+    ): ConfirmedRequirement => ({
+      id,
+      category,
+      title,
+      description,
+      status: "confirmed",
+      sourceType: "client_stated",
+      humanReviewStatus: "pending_review",
+      evidence: [q(quoteNeedle)],
+      verification: { status: "verified", checkedAt },
+    });
+
+    // Deliverables / workflows
+    const rPages = makeConfReq(
+      "r-pages",
+      "pages_screens",
+      "Five-page website",
+      "Five-page business website homepage.",
+      "Five-page business website homepage."
+    );
+    const rBooking = makeConfReq(
+      "r-booking",
+      "functional",
+      "Online appointment booking",
+      "Online appointment booking workflow.",
+      "Online appointment booking."
+    );
+    const rBookEmail = makeConfReq(
+      "r-book-email",
+      "functional",
+      "Confirmation emails",
+      "Automated confirmation emails sent upon booking.",
+      "Automated confirmation emails sent upon booking."
+    );
+    const rApi = makeConfReq(
+      "r-api",
+      "technical",
+      "REST API endpoints",
+      "REST API backend service.",
+      "REST API endpoints."
+    );
+    const rApiEmail = makeConfReq(
+      "r-api-email",
+      "functional",
+      "API notifications",
+      "Automated notification emails triggered by an API.",
+      "Automated notification emails triggered by an API."
+    );
+    const rHomeNotif = makeConfReq(
+      "r-home-notif",
+      "functional",
+      "Homepage alerts",
+      "User alerts linked to homepage actions.",
+      "User alerts linked to homepage actions."
+    );
+    const rPayment = makeConfReq(
+      "r-pay",
+      "functional",
+      "Online payment processing",
+      "Online payment processing checkout.",
+      "Online payment processing checkout."
+    );
+    const rPayEmail = makeConfReq(
+      "r-pay-email",
+      "functional",
+      "Payment receipt emails",
+      "Payment receipt emails sent after checkout.",
+      "Payment receipt emails sent after checkout."
+    );
+
+    // Individual criteria under test
+    const critBookingAcc = makeConfReq(
+      "c-book-acc",
+      "non_functional",
+      "Mobile Lighthouse accessibility score",
+      "Appointment booking must pass mobile Lighthouse accessibility >= 95.",
+      "Appointment booking must pass mobile Lighthouse accessibility >= 95."
+    );
+    const critApiLat = makeConfReq(
+      "c-api-lat",
+      "non_functional",
+      "API response latency",
+      "The API response time must remain below 300 milliseconds.",
+      "The API response time must remain below 300 milliseconds."
+    );
+    const critHomepagePerf = makeConfReq(
+      "c-home-perf",
+      "non_functional",
+      "Homepage load performance",
+      "The homepage must load within two seconds.",
+      "The homepage must load within two seconds."
+    );
+    const critPayPerf = makeConfReq(
+      "c-pay-perf",
+      "non_functional",
+      "Payment checkout latency",
+      "Payment processing must complete within two seconds.",
+      "Payment processing must complete within two seconds."
+    );
+    const critPayAndEmailPerf = makeConfReq(
+      "c-pay-both",
+      "non_functional",
+      "Cross-component payment SLA",
+      "Payment processing and payment receipt emails must complete within two seconds.",
+      "Payment processing and payment receipt emails must complete within two seconds."
+    );
+    const critSharedUi = makeConfReq(
+      "c-shared-ui",
+      "non_functional",
+      "Shared web UI accessibility",
+      "All web pages and booking forms must pass mobile WCAG AA >= 95.",
+      "All web pages and booking forms must pass mobile WCAG AA >= 95."
+    );
+    const critSystemConcurrency = makeConfReq(
+      "c-sys-users",
+      "non_functional",
+      "Concurrent users SLA",
+      "The system must support 500 concurrent users.",
+      "The system must support 500 concurrent users."
+    );
+
+    const buildMatrixForCriteria = (criteriaReqs: ConfirmedRequirement[]) =>
+      buildTraceabilityMatrix({
+        ...base,
+        request: { rawText: text, submittedAt: checkedAt, characterCount: text.length },
+        requirements: [
+          rPages,
+          rBooking,
+          rBookEmail,
+          rApi,
+          rApiEmail,
+          rHomeNotif,
+          rPayment,
+          rPayEmail,
+          ...criteriaReqs,
+        ],
+        deliverables: [
+          {
+            id: "d-pages",
+            title: rPages.title,
+            description: rPages.description,
+            sourceType: "client_stated",
+            supportingRequirementId: rPages.id,
+            supportingQuote: rPages.evidence[0].quote,
+            completed: false,
+          },
+          {
+            id: "d-booking",
+            title: rBooking.title,
+            description: rBooking.description,
+            sourceType: "client_stated",
+            supportingRequirementId: rBooking.id,
+            supportingQuote: rBooking.evidence[0].quote,
+            completed: false,
+          },
+          {
+            id: "d-book-email",
+            title: rBookEmail.title,
+            description: rBookEmail.description,
+            sourceType: "client_stated",
+            supportingRequirementId: rBookEmail.id,
+            supportingQuote: rBookEmail.evidence[0].quote,
+            completed: false,
+          },
+          {
+            id: "d-api",
+            title: rApi.title,
+            description: rApi.description,
+            sourceType: "client_stated",
+            supportingRequirementId: rApi.id,
+            supportingQuote: rApi.evidence[0].quote,
+            completed: false,
+          },
+          {
+            id: "d-api-email",
+            title: rApiEmail.title,
+            description: rApiEmail.description,
+            sourceType: "client_stated",
+            supportingRequirementId: rApiEmail.id,
+            supportingQuote: rApiEmail.evidence[0].quote,
+            completed: false,
+          },
+          {
+            id: "d-home-notif",
+            title: rHomeNotif.title,
+            description: rHomeNotif.description,
+            sourceType: "client_stated",
+            supportingRequirementId: rHomeNotif.id,
+            supportingQuote: rHomeNotif.evidence[0].quote,
+            completed: false,
+          },
+          {
+            id: "d-pay",
+            title: rPayment.title,
+            description: rPayment.description,
+            sourceType: "client_stated",
+            supportingRequirementId: rPayment.id,
+            supportingQuote: rPayment.evidence[0].quote,
+            completed: false,
+          },
+          {
+            id: "d-pay-email",
+            title: rPayEmail.title,
+            description: rPayEmail.description,
+            sourceType: "client_stated",
+            supportingRequirementId: rPayEmail.id,
+            supportingQuote: rPayEmail.evidence[0].quote,
+            completed: false,
+          },
+          ...criteriaReqs.map((c) => ({
+            id: `d-${c.id}`,
+            title: c.title,
+            description: c.description,
+            sourceType: "client_stated" as const,
+            supportingRequirementId: c.id,
+            supportingQuote: c.evidence[0].quote,
+            completed: false,
+          })),
+        ],
+        brief: { ...base.brief, acceptanceCriteria: [] },
+        contradictions: [],
+        ambiguities: [],
+        questions: [],
+      });
+
+    // Scenario 1: Booking accessibility vs. confirmation emails sent upon booking
+    const m1 = buildMatrixForCriteria([critBookingAcc]);
+    expect(m1.rows.find((r) => r.requirementId === rBooking.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m1.rows.find((r) => r.requirementId === critBookingAcc.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m1.rows.find((r) => r.requirementId === rBookEmail.id)!.acceptanceCriteria).toHaveLength(0);
+    expect(m1.rows.find((r) => r.requirementId === rPages.id)!.acceptanceCriteria).toHaveLength(0);
+    expect(m1.coverage.deliverablesWithAcceptanceCriteria.count).toBe(2);
+
+    // Scenario 2: API latency vs. emails triggered by an API
+    const m2 = buildMatrixForCriteria([critApiLat]);
+    expect(m2.rows.find((r) => r.requirementId === rApi.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m2.rows.find((r) => r.requirementId === rApiEmail.id)!.acceptanceCriteria).toHaveLength(0);
+    expect(m2.coverage.deliverablesWithAcceptanceCriteria.count).toBe(2);
+
+    // Scenario 3: Homepage performance vs. notifications linked to homepage actions
+    const m3 = buildMatrixForCriteria([critHomepagePerf]);
+    expect(m3.rows.find((r) => r.requirementId === rPages.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m3.rows.find((r) => r.requirementId === rHomeNotif.id)!.acceptanceCriteria).toHaveLength(0);
+    expect(m3.coverage.deliverablesWithAcceptanceCriteria.count).toBe(2);
+
+    // Scenario 4: Payment performance vs. payment receipt emails
+    const m4 = buildMatrixForCriteria([critPayPerf]);
+    expect(m4.rows.find((r) => r.requirementId === rPayment.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m4.rows.find((r) => r.requirementId === rPayEmail.id)!.acceptanceCriteria).toHaveLength(0);
+    expect(m4.coverage.deliverablesWithAcceptanceCriteria.count).toBe(2);
+
+    // Scenario 5: Explicitly stated cross-component acceptance criteria ("Payment processing and payment receipt emails must complete within two seconds.")
+    const m5 = buildMatrixForCriteria([critPayAndEmailPerf]);
+    expect(m5.rows.find((r) => r.requirementId === rPayment.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m5.rows.find((r) => r.requirementId === rPayEmail.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m5.coverage.deliverablesWithAcceptanceCriteria.count).toBe(3);
+
+    // Scenario 6: Genuine shared acceptance criteria across UI pages/forms vs whole-system SLA
+    const m6 = buildMatrixForCriteria([critSharedUi]);
+    expect(m6.rows.find((r) => r.requirementId === rPages.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m6.rows.find((r) => r.requirementId === rBooking.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m6.rows.find((r) => r.requirementId === rApi.id)!.acceptanceCriteria).toHaveLength(0);
+    expect(m6.rows.find((r) => r.requirementId === rBookEmail.id)!.acceptanceCriteria).toHaveLength(0);
+
+    const m7 = buildMatrixForCriteria([critSystemConcurrency]);
+    expect(m7.rows.find((r) => r.requirementId === rPages.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m7.rows.find((r) => r.requirementId === rBooking.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m7.rows.find((r) => r.requirementId === rApi.id)!.acceptanceCriteria).toHaveLength(1);
+    expect(m7.rows.find((r) => r.requirementId === rPayment.id)!.acceptanceCriteria).toHaveLength(1);
+    // Outbound messaging artifacts do not inherit runtime concurrent-user SLA without explicit target
+    expect(m7.rows.find((r) => r.requirementId === rBookEmail.id)!.acceptanceCriteria).toHaveLength(0);
+
+    // Verify helper preserves accurate matching when invoked directly
+    const directMatches = matchAcceptanceCriteriaToItem(
+      "Confirmation emails",
+      "Automated confirmation emails sent upon booking.",
+      m1.acceptanceCriteria,
+      rBookEmail.id
+    );
+    expect(directMatches).toHaveLength(0);
   });
 });

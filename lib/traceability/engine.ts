@@ -206,7 +206,8 @@ export function buildTraceabilityMatrix(
     rows,
     analysis.deliverables,
     checklistProgress,
-    orphanDeliverables
+    orphanDeliverables,
+    acceptanceCriteria
   );
 
   return {

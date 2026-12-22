@@ -407,11 +407,154 @@ test.describe("Phase 13 — Interactive Requirement Traceability Matrix & Cross-
 
     const matrixSection = page.locator("#traceability-matrix");
     await expect(
+      matrixSection.getByText("Deliverables with client-stated acceptance criteria", {
+        exact: true,
+      })
+    ).toBeVisible();
+    await expect(
       matrixSection.getByText("Client stated · Measurable NFR · Confirmed")
     ).toBeVisible();
     await expect(
-      matrixSection.getByText(/1 of 3 deliverables covered by client-stated/i)
+      matrixSection.getByText(/1 of 3 deliverables with client-stated acceptance criteria/i)
     ).toBeVisible();
     expect(analyzeCalls).toBe(1);
+  });
+
+  test("does not leak appointment booking accessibility criteria onto triggered confirmation emails", async ({
+    page,
+  }) => {
+    const base = createDevPreviewFixture();
+    const checkedAt = "2026-12-22T06:05:00.000Z";
+    const rawText = [
+      "Build a five-page business website with online appointment booking and confirmation emails.",
+      "Appointment booking must pass mobile Lighthouse accessibility >= 95.",
+    ].join("\n");
+
+    const q = (needle: string) => ({
+      quote: needle,
+      startOffset: rawText.indexOf(needle),
+      endOffset: rawText.indexOf(needle) + needle.length,
+      matchType: "exact" as const,
+      occurrenceIndex: 0,
+    });
+
+    const payload = {
+      ...base,
+      request: { rawText, submittedAt: checkedAt, characterCount: rawText.length },
+      requirements: [
+        {
+          id: "req-e2e-web",
+          category: "pages_screens" as const,
+          title: "Five-page website",
+          description: "A five-page business website.",
+          status: "confirmed" as const,
+          sourceType: "client_stated" as const,
+          humanReviewStatus: "pending_review" as const,
+          evidence: [q("five-page business website")],
+          verification: { status: "verified" as const, checkedAt },
+        },
+        {
+          id: "req-e2e-book",
+          category: "functional" as const,
+          title: "Online appointment booking",
+          description: "Interactive appointment booking workflow.",
+          status: "confirmed" as const,
+          sourceType: "client_stated" as const,
+          humanReviewStatus: "pending_review" as const,
+          evidence: [q("online appointment booking")],
+          verification: { status: "verified" as const, checkedAt },
+        },
+        {
+          id: "req-e2e-email",
+          category: "functional" as const,
+          title: "Confirmation emails",
+          description: "Automated confirmation emails sent upon booking.",
+          status: "confirmed" as const,
+          sourceType: "client_stated" as const,
+          humanReviewStatus: "pending_review" as const,
+          evidence: [q("confirmation emails")],
+          verification: { status: "verified" as const, checkedAt },
+        },
+        {
+          id: "req-e2e-a11y",
+          category: "non_functional" as const,
+          title: "Mobile Lighthouse accessibility >= 95",
+          description: "Appointment booking must pass mobile Lighthouse accessibility >= 95.",
+          status: "confirmed" as const,
+          sourceType: "client_stated" as const,
+          humanReviewStatus: "pending_review" as const,
+          evidence: [
+            q("Appointment booking must pass mobile Lighthouse accessibility >= 95."),
+          ],
+          verification: { status: "verified" as const, checkedAt },
+        },
+      ],
+      deliverables: [
+        {
+          id: "d-web",
+          title: "Five-page website",
+          description: "A five-page business website.",
+          sourceType: "client_stated" as const,
+          supportingRequirementId: "req-e2e-web",
+          supportingQuote: "five-page business website",
+          completed: false,
+        },
+        {
+          id: "d-book",
+          title: "Online appointment booking",
+          description: "Interactive appointment booking workflow.",
+          sourceType: "client_stated" as const,
+          supportingRequirementId: "req-e2e-book",
+          supportingQuote: "online appointment booking",
+          completed: false,
+        },
+        {
+          id: "d-email",
+          title: "Confirmation emails",
+          description: "Automated confirmation emails sent upon booking.",
+          sourceType: "client_stated" as const,
+          supportingRequirementId: "req-e2e-email",
+          supportingQuote: "confirmation emails",
+          completed: false,
+        },
+        {
+          id: "d-a11y",
+          title: "Mobile Lighthouse accessibility >= 95",
+          description: "Appointment booking must pass mobile Lighthouse accessibility >= 95.",
+          sourceType: "client_stated" as const,
+          supportingRequirementId: "req-e2e-a11y",
+          supportingQuote:
+            "Appointment booking must pass mobile Lighthouse accessibility >= 95.",
+          completed: false,
+        },
+      ],
+      brief: { ...base.brief, acceptanceCriteria: [] },
+      ambiguities: [],
+      contradictions: [],
+      questions: [],
+    };
+
+    await page.route("**/api/analyze", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ result: payload }),
+      });
+    });
+
+    await page.goto("/");
+    await page.getByLabel("Client project request").fill(rawText);
+    await page.getByRole("button", { name: "Analyze Brief" }).click();
+    await page.waitForURL("**/review");
+
+    await page.getByRole("link", { name: "Traceability Matrix" }).first().click();
+    await page.waitForURL("**/brief#traceability-matrix");
+
+    const matrixSection = page.locator("#traceability-matrix");
+    await expect(
+      matrixSection.getByText(
+        /2 of 4 deliverables with client-stated acceptance criteria/i
+      )
+    ).toBeVisible();
   });
 });

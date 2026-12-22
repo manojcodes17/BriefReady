@@ -173,7 +173,10 @@ const NARROW_COMPONENT_KEYS = new Set([
 ]);
 
 const GLOBAL_ACCEPTANCE_PHRASE =
-  /\b(?:all\s+(?:pages?|screens?|features?|deliverables?)|final\s+(?:launch|handover|sign-?off)|before\s+launch|prior\s+to\s+(?:launch|sign-?off|handover)|entire\s+(?:site|website|app|system))\b/i;
+  /\b(?:all\s+(?:features?|deliverables?)|final\s+(?:launch|handover|sign-?off)|before\s+launch|prior\s+to\s+(?:launch|sign-?off|handover)|entire\s+(?:site|website|app|system))\b/i;
+
+const ALL_PAGES_OR_SCREENS_PHRASE =
+  /\b(?:all\s+(?:web\s+)?(?:pages?|screens?|forms?)|all\s+ui)\b/i;
 
 const UI_ACCESSIBILITY_METRIC_PATTERN =
   /\b(?:lighthouse|accessibility|wcag(?:\s+(?:2\.[012]\s+)?(?:a|aa|aaa))?|core\s+web\s+vitals|cls|lcp|inp|performance\s+score|seo\s+score)\b/i;
@@ -186,6 +189,18 @@ const HEADLESS_OR_NON_UI_PATTERN =
 
 const UI_SURFACE_ITEM_PATTERN =
   /\b(?:ui|frontend|front[- ]end|page|pages|homepage|landing|website|screen|screens|form|forms|modal|navigation|menu|dashboard|portal|gallery|showcase|checkout\s+(?:ui|page|flow))\b/i;
+
+const OUTBOUND_MESSAGING_HEAD_PATTERN =
+  /\b(?:e-?mails?|notifications?|alerts?|sms|reminders?|newsletters?|messages?)\s*$/i;
+
+const INTERACTIVE_OR_COMPUTE_ANCHOR_PATTERN =
+  /\b(?:login|authentication|signup|sign[- ]up|checkout|cart|calendar|dashboard|portal|endpoints?|microservice|server|gateway|payment\s+processing|website)\b/i;
+
+const LEADING_TEMPORAL_CONDITION_PATTERN =
+  /^(?:when|after|upon|once|whenever)\b[^,.;\n]+,\s*(.+)$/i;
+
+const TRAILING_TRIGGER_REFERENCE_PATTERN =
+  /\b(?:(?:sent|triggered|emitted|dispatched|generated|fired|initiated|invoked|executed|linked|connected|associated|tied|bound)\s+(?:by|to|on|upon|when|after|from|with|during|following)|in\s+response\s+to|upon\s+(?:a|an|each|every|successful|completing|submitting)?|after\s+(?:a|an|each|every|completing|submitting|successful)?|following\s+(?:a|an|each|every)|when\s+(?:a|an|the|any)?\s*(?:user|client|customer|booking|payment|order|api|form)\b)\b[^.?!;\n]*/gi;
 
 const NON_SYSTEM_ITEM_PATTERN =
   /\b(?:budget|invoice|pricing|deadline|milestone|revisions?|explicit\s+exclusion|out\s+of\s+scope|content\s+ownership|design\s+style)\b/i;
@@ -225,6 +240,156 @@ function extractComponentKeys(text: string): Set<string> {
       keys.add(group.key);
     }
   }
+  return keys;
+}
+
+/**
+ * Removes leading temporal triggers ("When payments succeed, ...") and trailing passive
+ * triggering-event clauses ("sent upon booking", "triggered by REST API",
+ * "linked to homepage actions") so referenced triggers are not conflated with
+ * primary component ownership.
+ */
+function stripTriggerAndEventClauses(text: string): string {
+  const sentences = text.split(/(?<=[.!?\n])\s+/);
+  const cleanedSentences = sentences.map((sentence) => {
+    let working = sentence.trim();
+    const leadingMatch = LEADING_TEMPORAL_CONDITION_PATTERN.exec(working);
+    if (leadingMatch?.[1]) {
+      working = leadingMatch[1].trim();
+    }
+    return working.replace(TRAILING_TRIGGER_REFERENCE_PATTERN, "").trim();
+  });
+  return cleanedSentences.filter(Boolean).join(" ").trim();
+}
+
+const GENERIC_MESSAGING_MODIFIERS = new Set([
+  "email",
+  "emails",
+  "mail",
+  "notification",
+  "notifications",
+  "alert",
+  "alerts",
+  "sms",
+  "message",
+  "messages",
+  "reminder",
+  "reminders",
+  "newsletter",
+  "newsletters",
+  "automated",
+  "auto",
+  "realtime",
+  "real",
+  "user",
+  "client",
+  "customer",
+  "system",
+  "instant",
+  "send",
+  "sent",
+  "deliver",
+  "delivery",
+  "receive",
+  "receiving",
+]);
+
+function stripVerbPredicate(text: string): string {
+  return text
+    .replace(
+      /\b(?:must|shall|should|needs?\s+to|has\s+to|will|can|may)\b[\s\S]*$/i,
+      ""
+    )
+    .replace(/[.,;:!?]+$/g, "")
+    .trim();
+}
+
+function isPureMessagingSegment(segment: string): boolean {
+  const subjectOnly = stripVerbPredicate(segment);
+  return (
+    OUTBOUND_MESSAGING_HEAD_PATTERN.test(subjectOnly) &&
+    !INTERACTIVE_OR_COMPUTE_ANCHOR_PATTERN.test(subjectOnly)
+  );
+}
+
+function extractMessagingSubjectModifiers(
+  title: string,
+  description = ""
+): Set<string> {
+  const mods = new Set<string>();
+  const combined = [title, description]
+    .filter(Boolean)
+    .map((part) => stripTriggerAndEventClauses(part))
+    .join(" ");
+
+  const segments = combined
+    .split(/\b(?:and|&|\+|as\s+well\s+as)\b|[,/]/i)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  for (const seg of segments) {
+    if (!isPureMessagingSegment(seg)) continue;
+    const subjectOnly = stripVerbPredicate(seg);
+    for (const tok of extractTopicTokens(subjectOnly)) {
+      if (!GENERIC_MESSAGING_MODIFIERS.has(tok)) {
+        mods.add(tok);
+      }
+    }
+  }
+  return mods;
+}
+
+/**
+ * Resolves primary target component keys across coordinated clauses while separating
+ * outbound messaging artifacts (e.g., "Payment receipt emails", "Confirmation emails
+ * sent upon booking") from transaction/UI components unless explicitly coordinated
+ * (e.g., "Payment processing and payment receipt emails").
+ */
+function extractPrimaryComponentKeys(
+  title: string,
+  description = ""
+): Set<string> {
+  const keys = new Set<string>();
+  const primaryTitle = stripTriggerAndEventClauses(title);
+  const primaryDesc = stripTriggerAndEventClauses(description);
+
+  const collectFromText = (text: string) => {
+    const segments = text
+      .split(/\b(?:and|&|\+|as\s+well\s+as)\b|[,/]/i)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    for (const seg of segments) {
+      if (isPureMessagingSegment(seg)) {
+        keys.add("email");
+        continue;
+      }
+      for (const comp of extractComponentKeys(seg)) {
+        keys.add(comp);
+      }
+    }
+  };
+
+  if (primaryTitle) {
+    collectFromText(primaryTitle);
+  }
+  // Only expand with description segments when the title is not itself a standalone pure messaging artifact
+  // (or when description introduces distinct non-messaging items via coordination)
+  if (primaryDesc) {
+    const titleIsSoleMessaging =
+      Boolean(primaryTitle) &&
+      !/\b(?:and|&|\+|as\s+well\s+as)\b|[,/]/i.test(primaryTitle) &&
+      isPureMessagingSegment(primaryTitle);
+
+    if (!titleIsSoleMessaging) {
+      collectFromText(primaryDesc);
+    } else if (/\b(?:and|&|\+|as\s+well\s+as)\b/i.test(primaryDesc)) {
+      collectFromText(primaryDesc);
+    } else {
+      keys.add("email");
+    }
+  }
+
   return keys;
 }
 
@@ -587,12 +752,21 @@ export function matchAcceptanceCriteriaToItem(
   itemReqId?: string
 ): AcceptanceCriterionRecord[] {
   const itemText = `${itemTitle} ${itemDescription}`;
-  const itemTokens = extractTopicTokens(itemText);
-  const itemComponents = extractComponentKeys(itemText);
+  const cleanedItemText = `${stripTriggerAndEventClauses(itemTitle)} ${stripTriggerAndEventClauses(itemDescription)}`.trim();
+  const itemTokens = extractTopicTokens(cleanedItemText || itemText);
+  const itemComponents = extractPrimaryComponentKeys(itemTitle, itemDescription);
+  const itemEmailModifiers = extractMessagingSubjectModifiers(
+    itemTitle,
+    itemDescription
+  );
   const isNonSystemItem = NON_SYSTEM_ITEM_PATTERN.test(itemText);
+  const isPureMessagingDeliverable =
+    itemComponents.has("email") && itemComponents.size === 1;
   const isHeadlessOnlyItem =
-    (HEADLESS_OR_NON_UI_PATTERN.test(itemText) || itemComponents.has("email")) &&
-    !UI_SURFACE_ITEM_PATTERN.test(itemText);
+    ((HEADLESS_OR_NON_UI_PATTERN.test(cleanedItemText || itemText) ||
+      isPureMessagingDeliverable) &&
+      !UI_SURFACE_ITEM_PATTERN.test(itemTitle) &&
+      !UI_SURFACE_ITEM_PATTERN.test(stripTriggerAndEventClauses(itemDescription)));
 
   const matched: AcceptanceCriterionRecord[] = [];
   const seenIds = new Set<string>();
@@ -619,15 +793,52 @@ export function matchAcceptanceCriteriaToItem(
       continue;
     }
 
-    // 3. Narrow component-scoped check prevents unrelated deliverables from inheriting criteria
-    const critComponents = extractComponentKeys(criterion.text);
+    const critComponents = extractPrimaryComponentKeys(criterion.text);
     const critNarrowComponents = Array.from(critComponents).filter((c) =>
       NARROW_COMPONENT_KEYS.has(c)
     );
+    const isUiCriterion = UI_ACCESSIBILITY_METRIC_PATTERN.test(criterion.text);
+    const criterionExplicitlyTargetsEmail = critComponents.has("email");
+    const criterionExplicitlyTargetsApi = critComponents.has("api");
 
+    // 2b. Shared page/screen UI obligations ("All web pages and forms must...")
+    if (ALL_PAGES_OR_SCREENS_PHRASE.test(criterion.text)) {
+      if (!isNonSystemItem && !isHeadlessOnlyItem && !isPureMessagingDeliverable) {
+        pushUnique(criterion);
+      }
+      continue;
+    }
+
+    // 3. Narrow primary-component check prevents triggered/referenced artifacts from cross-leaking
     if (critNarrowComponents.length > 0) {
+      if (
+        isUiCriterion &&
+        isHeadlessOnlyItem &&
+        !(isPureMessagingDeliverable && criterionExplicitlyTargetsEmail) &&
+        !(HEADLESS_OR_NON_UI_PATTERN.test(itemTitle) && criterionExplicitlyTargetsApi)
+      ) {
+        continue;
+      }
+
       let componentOverlap = false;
       for (const comp of critNarrowComponents) {
+        if (comp === "email" && itemComponents.has("email")) {
+          const critEmailModifiers = extractMessagingSubjectModifiers(criterion.text);
+          if (critEmailModifiers.size > 0 && itemEmailModifiers.size > 0) {
+            let sharedEmailTopic = false;
+            for (const m of critEmailModifiers) {
+              if (itemEmailModifiers.has(m)) {
+                sharedEmailTopic = true;
+                break;
+              }
+            }
+            if (!sharedEmailTopic) {
+              continue;
+            }
+          }
+          componentOverlap = true;
+          break;
+        }
         if (itemComponents.has(comp)) {
           componentOverlap = true;
           break;
@@ -644,11 +855,8 @@ export function matchAcceptanceCriteriaToItem(
     }
 
     // 4. Whole-frontend UI metrics (e.g., "Mobile Lighthouse accessibility score must be at least 95.")
-    if (
-      criterion.kind === "measurable_nfr" &&
-      UI_ACCESSIBILITY_METRIC_PATTERN.test(criterion.text)
-    ) {
-      if (!isNonSystemItem && !isHeadlessOnlyItem) {
+    if (criterion.kind === "measurable_nfr" && isUiCriterion) {
+      if (!isNonSystemItem && !isHeadlessOnlyItem && !isPureMessagingDeliverable) {
         pushUnique(criterion);
       }
       continue;
@@ -659,14 +867,19 @@ export function matchAcceptanceCriteriaToItem(
       criterion.kind === "measurable_nfr" &&
       SYSTEM_SLA_PATTERN.test(criterion.text)
     ) {
-      if (!isNonSystemItem) {
+      if (!isNonSystemItem && !isPureMessagingDeliverable) {
         pushUnique(criterion);
       }
       continue;
     }
 
-    // 6. Specific non-stop-word topic overlap fallback
-    const critTokens = extractTopicTokens(criterion.text);
+    // 6. Specific non-stop-word topic overlap fallback on primary clauses only
+    if (isPureMessagingDeliverable && !criterionExplicitlyTargetsEmail) {
+      continue;
+    }
+    const critTokens = extractTopicTokens(
+      stripTriggerAndEventClauses(criterion.text) || criterion.text
+    );
     let overlaps = false;
     for (const tok of critTokens) {
       if (itemTokens.has(tok)) {

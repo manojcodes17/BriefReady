@@ -144,7 +144,7 @@ export function TraceabilityWorkspace({
       metric: coverage.deliverablesLinkedToVerified,
     },
     {
-      title: "Deliverables w/ client acceptance",
+      title: "Deliverables with client-stated acceptance criteria",
       metric: coverage.deliverablesWithAcceptanceCriteria,
     },
     {
@@ -224,8 +224,9 @@ export function TraceabilityWorkspace({
           </div>
           <p className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>
-              Traceability coverage measures verified quotation and criteria
-              linkage—not AI confidence or project completion.
+              Traceability coverage measures verified quotation and
+              acceptance-criteria linkage—never AI confidence or client
+              acceptance of completed software.
             </span>
             <span className="font-medium text-foreground tabular-nums">
               {coverage.deliverableCompletionProgress.label}

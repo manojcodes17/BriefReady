@@ -1,5 +1,7 @@
+import { matchAcceptanceCriteriaToItem } from "@/lib/traceability/acceptance";
 import type { Deliverable, Requirement } from "@/types/brief";
 import type {
+  AcceptanceCriterionRecord,
   TraceabilityCoverageMetrics,
   TraceabilityOrphanDeliverable,
   TraceabilityRow,
@@ -14,7 +16,8 @@ export function computeTraceabilityCoverage(
   rows: readonly TraceabilityRow[],
   deliverables: readonly Deliverable[],
   checklistProgress: Readonly<Record<string, boolean>>,
-  orphanDeliverables: readonly TraceabilityOrphanDeliverable[]
+  orphanDeliverables: readonly TraceabilityOrphanDeliverable[],
+  acceptanceCriteria?: readonly AcceptanceCriterionRecord[]
 ): TraceabilityCoverageMetrics {
   const confirmedReqs = requirements.filter((r) => r.status === "confirmed");
   const confirmedWithVerifiedEvidence = confirmedReqs.filter(
@@ -42,10 +45,24 @@ export function computeTraceabilityCoverage(
 
   const unverifiedDeliverables = deliverables.length - verifiedLinkedDeliverables;
 
+  const activeConfirmedCriteria = (acceptanceCriteria ?? []).filter(
+    (acc) => acc.origin === "client_stated" && acc.status === "confirmed"
+  );
+
   const deliverablesWithConfirmedAcceptance = deliverables.filter((del) => {
     if (orphanIds.has(del.id)) return false;
     const ownerRow = rows.find((r) => r.requirementId === del.supportingRequirementId);
     if (!ownerRow || ownerRow.isRemovedFromBrief) return false;
+    if (acceptanceCriteria !== undefined) {
+      return (
+        matchAcceptanceCriteriaToItem(
+          del.title,
+          del.description,
+          activeConfirmedCriteria,
+          del.supportingRequirementId
+        ).length > 0
+      );
+    }
     return ownerRow.acceptanceCriteria.some(
       (acc) => acc.origin === "client_stated" && acc.status === "confirmed"
     );
@@ -76,7 +93,7 @@ export function computeTraceabilityCoverage(
     deliverablesWithAcceptanceCriteria: {
       count: deliverablesWithConfirmedAcceptance,
       total: deliverables.length,
-      label: `${deliverablesWithConfirmedAcceptance} of ${deliverables.length} deliverables covered by client-stated acceptance or measurable criteria`,
+      label: `${deliverablesWithConfirmedAcceptance} of ${deliverables.length} deliverables with client-stated acceptance criteria (criteria defined — not completion sign-off)`,
     },
     unresolvedWithQuestions: {
       count: unresolvedLinkedToQuestions,
