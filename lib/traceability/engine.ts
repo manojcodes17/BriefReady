@@ -3,7 +3,9 @@ import {
   matchAcceptanceCriteriaToItem,
 } from "@/lib/traceability/acceptance";
 import { computeTraceabilityCoverage } from "@/lib/traceability/coverage";
-import { allocateRequirementCodes } from "@/lib/traceability/identifiers";
+import {
+  allocateRequirementCodes,
+} from "@/lib/traceability/identifiers";
 import {
   findLinkedContradictionsForRequirement,
   mapValidatedQuestionsToRequirements,
@@ -44,18 +46,12 @@ export function buildTraceabilityMatrix(
     options.nextRequirementNumber ?? 1
   );
 
-  const acceptanceCriteria = buildAcceptanceCriteriaRecords(
-    analysis.request.rawText,
-    analysis.requirements,
-    editedBrief,
-    codeMap
-  );
-
   const briefStateByReqId = new Map<
     string,
     ReturnType<typeof resolveRequirementBriefState>
   >();
   const removedReqIds = new Set<string>();
+  const editedReqIds = new Map<string, string>();
 
   for (const req of analysis.requirements) {
     const resolved = resolveRequirementBriefState(
@@ -66,8 +62,22 @@ export function buildTraceabilityMatrix(
     briefStateByReqId.set(req.id, resolved);
     if (resolved.isRemovedFromBrief) {
       removedReqIds.add(req.id);
+    } else if (resolved.isEdited && resolved.editedItemText) {
+      editedReqIds.set(req.id, resolved.editedItemText);
     }
   }
+
+  const acceptanceCriteria = buildAcceptanceCriteriaRecords(
+    analysis.request.rawText,
+    analysis.requirements,
+    editedBrief,
+    codeMap,
+    {
+      originalBrief: analysis.brief,
+      removedReqIds,
+      editedReqIds,
+    }
+  );
 
   const { deliverablesByReqId, orphanDeliverables } =
     validateDeliverableRelationships(
@@ -104,14 +114,16 @@ export function buildTraceabilityMatrix(
       analysis.contradictions
     );
 
-    const matchedAcceptance =
-      req.category === "acceptance_criteria"
-        ? acceptanceCriteria.filter((acc) => acc.linkedRequirementIds.includes(req.id))
-        : matchAcceptanceCriteriaToItem(
-            req.title,
-            req.description,
-            acceptanceCriteria
-          );
+    const matchedAcceptance = briefState.isRemovedFromBrief
+      ? []
+      : req.category === "acceptance_criteria"
+      ? acceptanceCriteria.filter((acc) => acc.linkedRequirementIds.includes(req.id))
+      : matchAcceptanceCriteriaToItem(
+          req.title,
+          req.description,
+          acceptanceCriteria,
+          req.id
+        );
 
     const modHistory = changeHistory.filter(
       (entry) => entry.requirementId === req.id

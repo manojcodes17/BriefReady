@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { verifyCandidateSemantics } from "@/lib/evidence/semantics";
 import { createDevPreviewFixture } from "@/lib/fixtures/dev-preview";
 import { formatTraceabilitySummaryText } from "@/lib/generators/text-export";
 import { computeReadinessScore } from "@/lib/readiness/categories";
@@ -10,6 +11,7 @@ import {
   buildTraceabilityMatrix,
   formatRequirementCode,
   isValidatedQuestionLink,
+  isVerifiedMeasurableAcceptanceRequirement,
 } from "@/lib/traceability";
 import { useBriefStore } from "@/store/brief-store";
 import type {
@@ -18,6 +20,7 @@ import type {
   BriefSectionContent,
   ConfirmedRequirement,
   EvidenceQuote,
+  Requirement,
   SourceType,
 } from "@/types/brief";
 
@@ -839,5 +842,529 @@ describe("Phase 13 — Requirement Traceability Intelligence", () => {
       (entry) => entry.modificationType === "restored"
     );
     expect(restoredEntry?.pendingApproval).toBe(false);
+  });
+
+  it("qualifies evidence-backed measurable non-functional obligations without duplicating requirements or bleeding onto unrelated deliverables", () => {
+    const base = createRichTraceabilityScenario();
+    const checkedAt = "2026-12-22T05:30:00.000Z";
+    const nfrText = [
+      "Five-page business website homepage with responsive navigation.",
+      "Automated order confirmation emails after submission.",
+      "REST API backend endpoints for order status.",
+      "Mobile Lighthouse accessibility score must be at least 95.",
+      "The homepage must load within two seconds.",
+      "The system must support 500 concurrent users.",
+      "The API response time must remain below 300 milliseconds.",
+      "Appointment booking must also load fast without delays.",
+    ].join("\n");
+
+    const pagesQ = makeQuote(
+      nfrText,
+      "Five-page business website homepage with responsive navigation."
+    );
+    const emailQ = makeQuote(
+      nfrText,
+      "Automated order confirmation emails after submission."
+    );
+    const apiQ = makeQuote(
+      nfrText,
+      "REST API backend endpoints for order status."
+    );
+    const lighthouseQ = makeQuote(
+      nfrText,
+      "Mobile Lighthouse accessibility score must be at least 95."
+    );
+    const homepageSpeedQ = makeQuote(
+      nfrText,
+      "The homepage must load within two seconds."
+    );
+    const usersQ = makeQuote(
+      nfrText,
+      "The system must support 500 concurrent users."
+    );
+    const apiLatencyQ = makeQuote(
+      nfrText,
+      "The API response time must remain below 300 milliseconds."
+    );
+
+    const reqPages: ConfirmedRequirement = {
+      id: "req-nfr-pages",
+      category: "pages_screens",
+      title: "Five-page business website homepage",
+      description: "Responsive website homepage and five core pages.",
+      status: "confirmed",
+      sourceType: "client_stated",
+      humanReviewStatus: "pending_review",
+      evidence: [pagesQ],
+      verification: { status: "verified", checkedAt },
+    };
+    const reqEmail: ConfirmedRequirement = {
+      id: "req-nfr-email",
+      category: "functional",
+      title: "Order confirmation emails",
+      description: "Send automated confirmation email notifications.",
+      status: "confirmed",
+      sourceType: "client_stated",
+      humanReviewStatus: "pending_review",
+      evidence: [emailQ],
+      verification: { status: "verified", checkedAt },
+    };
+    const reqApi: ConfirmedRequirement = {
+      id: "req-nfr-api",
+      category: "technical",
+      title: "REST API backend endpoints",
+      description: "Expose backend REST API endpoints for order status.",
+      status: "confirmed",
+      sourceType: "client_stated",
+      humanReviewStatus: "pending_review",
+      evidence: [apiQ],
+      verification: { status: "verified", checkedAt },
+    };
+    const reqLighthouse: ConfirmedRequirement = {
+      id: "req-nfr-lighthouse",
+      category: "non_functional",
+      title: "Mobile Lighthouse accessibility >= 95",
+      description: "Mobile Lighthouse accessibility score must be at least 95.",
+      status: "confirmed",
+      sourceType: "client_stated",
+      humanReviewStatus: "pending_review",
+      evidence: [lighthouseQ],
+      verification: { status: "verified", checkedAt },
+    };
+    const reqHomepageLoad: ConfirmedRequirement = {
+      id: "req-nfr-homepage-load",
+      category: "non_functional",
+      title: "Homepage loads within two seconds",
+      description: "The homepage must load within two seconds.",
+      status: "confirmed",
+      sourceType: "client_stated",
+      humanReviewStatus: "pending_review",
+      evidence: [homepageSpeedQ],
+      verification: { status: "verified", checkedAt },
+    };
+    const reqConcurrent: ConfirmedRequirement = {
+      id: "req-nfr-concurrent",
+      category: "non_functional",
+      title: "Support 500 concurrent users",
+      description: "The system must support 500 concurrent users.",
+      status: "confirmed",
+      sourceType: "client_stated",
+      humanReviewStatus: "pending_review",
+      evidence: [usersQ],
+      verification: { status: "verified", checkedAt },
+    };
+    const reqApiLatency: ConfirmedRequirement = {
+      id: "req-nfr-api-latency",
+      category: "non_functional",
+      title: "API response time below 300ms",
+      description: "The API response time must remain below 300 milliseconds.",
+      status: "confirmed",
+      sourceType: "client_stated",
+      humanReviewStatus: "pending_review",
+      evidence: [apiLatencyQ],
+      verification: { status: "verified", checkedAt },
+    };
+    const reqSignOffGap: Requirement = {
+      id: "req-missing-signoff",
+      category: "acceptance_criteria",
+      title: "Clarify: Final formal client sign-off criteria?",
+      description: "Formal handover sign-off steps are missing.",
+      status: "missing",
+      sourceType: "ai_suggested",
+      humanReviewStatus: "flagged",
+      clarificationReason: "Formal client handover approval steps are not yet specified.",
+    };
+
+    const requirements: Requirement[] = [
+      reqPages,
+      reqEmail,
+      reqApi,
+      reqLighthouse,
+      reqHomepageLoad,
+      reqConcurrent,
+      reqApiLatency,
+      reqSignOffGap,
+    ];
+
+    for (const nfr of [reqLighthouse, reqHomepageLoad, reqConcurrent, reqApiLatency]) {
+      expect(isVerifiedMeasurableAcceptanceRequirement(nfrText, nfr)).toBe(true);
+    }
+
+    // 1. Validate narrow isolation directly (without whole-system concurrency masking email separation)
+    const scopedScenario: AnalysisResult = {
+      ...base,
+      request: {
+        rawText: nfrText,
+        submittedAt: checkedAt,
+        characterCount: nfrText.length,
+      },
+      requirements: [
+        reqPages,
+        reqEmail,
+        reqApi,
+        reqLighthouse,
+        reqHomepageLoad,
+        reqApiLatency,
+        reqSignOffGap,
+      ],
+      deliverables: [
+        {
+          id: "del-pages",
+          title: "Five-Page Website Homepage",
+          description: "Responsive website homepage and five core pages.",
+          sourceType: "client_stated",
+          supportingRequirementId: reqPages.id,
+          supportingQuote: pagesQ.quote,
+          completed: false,
+        },
+        {
+          id: "del-email",
+          title: "Automated Order Confirmation Emails",
+          description: "Send automated confirmation email notifications.",
+          sourceType: "client_stated",
+          supportingRequirementId: reqEmail.id,
+          supportingQuote: emailQ.quote,
+          completed: false,
+        },
+        {
+          id: "del-api",
+          title: "REST API Backend Endpoints",
+          description: "Expose backend REST API endpoints for order status.",
+          sourceType: "client_stated",
+          supportingRequirementId: reqApi.id,
+          supportingQuote: apiQ.quote,
+          completed: false,
+        },
+      ],
+      brief: {
+        ...base.brief,
+        confirmedRequirements: [
+          makeListItem("c-pages", reqPages.title, "client_stated", [reqPages.id]),
+          makeListItem("c-email", reqEmail.title, "client_stated", [reqEmail.id]),
+          makeListItem("c-api", reqApi.title, "client_stated", [reqApi.id]),
+          makeListItem("c-lh", reqLighthouse.title, "client_stated", [reqLighthouse.id]),
+          makeListItem("c-hl", reqHomepageLoad.title, "client_stated", [reqHomepageLoad.id]),
+          makeListItem("c-lat", reqApiLatency.title, "client_stated", [reqApiLatency.id]),
+        ],
+        acceptanceCriteria: [],
+      },
+      contradictions: [],
+      ambiguities: [],
+      questions: [],
+    };
+
+    const scopedMatrix = buildTraceabilityMatrix(scopedScenario);
+
+    // Original category preserved & zero duplicate requirements
+    expect(scopedMatrix.rows).toHaveLength(scopedScenario.requirements.length);
+    const lhRow = scopedMatrix.rows.find((r) => r.requirementId === reqLighthouse.id)!;
+    expect(lhRow.category).toBe("non_functional");
+
+    // Check strict deliverable / requirement relationship isolation:
+    const pagesRow = scopedMatrix.rows.find((r) => r.requirementId === reqPages.id)!;
+    expect(pagesRow.acceptanceCriteria.map((a) => a.linkedRequirementIds[0])).toEqual(
+      expect.arrayContaining([reqLighthouse.id, reqHomepageLoad.id])
+    );
+    expect(pagesRow.acceptanceCriteria.map((a) => a.linkedRequirementIds[0])).not.toContain(
+      reqApiLatency.id
+    );
+
+    const apiRow = scopedMatrix.rows.find((r) => r.requirementId === reqApi.id)!;
+    expect(apiRow.acceptanceCriteria.map((a) => a.linkedRequirementIds[0])).toEqual([
+      reqApiLatency.id,
+    ]);
+    expect(apiRow.acceptanceCriteria.map((a) => a.linkedRequirementIds[0])).not.toContain(
+      reqLighthouse.id
+    );
+
+    // Unrelated email notifications inherit NONE of Lighthouse UI, Homepage load, or API response time!
+    const emailRow = scopedMatrix.rows.find((r) => r.requirementId === reqEmail.id)!;
+    expect(emailRow.acceptanceCriteria).toHaveLength(0);
+
+    // Coverage counts unique deliverables only (2 of 3, NOT 3 of 3) & never double counts
+    expect(scopedMatrix.coverage.deliverablesWithAcceptanceCriteria.count).toBe(2);
+    expect(scopedMatrix.coverage.deliverablesWithAcceptanceCriteria.total).toBe(3);
+
+    // Whole-system SLA (500 concurrent users) qualifies as measurable_nfr while keeping formal sign-off gap missing
+    const fullMatrix = buildTraceabilityMatrix({
+      ...scopedScenario,
+      requirements,
+    });
+    const concurrentAcc = fullMatrix.acceptanceCriteria.find(
+      (a) => a.linkedRequirementIds.includes(reqConcurrent.id)
+    )!;
+    expect(concurrentAcc.origin).toBe("client_stated");
+    expect(concurrentAcc.status).toBe("confirmed");
+    expect(concurrentAcc.kind).toBe("measurable_nfr");
+
+    const signOffGap = fullMatrix.acceptanceCriteria.find(
+      (a) => a.linkedRequirementIds.includes(reqSignOffGap.id)
+    )!;
+    expect(signOffGap.origin).toBe("missing");
+    expect(signOffGap.status).toBe("missing");
+    expect(signOffGap.kind).toBe("sign_off_gap");
+  });
+
+  it("rejects subjective, aspirational, unquantified, removed, and edited claims from confirmed acceptance coverage and verifies BriefExportDocument sections", () => {
+    const base = createRichTraceabilityScenario();
+    const checkedAt = "2026-12-22T05:35:00.000Z";
+    const badText = [
+      "The website should be fast.",
+      "Make it user-friendly.",
+      "It should support many users.",
+      "We hope to achieve a Lighthouse score of 95.",
+      "Delivery must finish within two days.",
+      "Budget must stay under ₹50,000.",
+      "Homepage must load within two seconds.",
+    ].join("\n");
+
+    const rejectCases: Requirement[] = [
+      {
+        id: "req-subj-fast",
+        category: "non_functional",
+        title: "Website should be fast",
+        description: "The website should be fast.",
+        status: "confirmed",
+        sourceType: "client_stated",
+        humanReviewStatus: "pending_review",
+        evidence: [makeQuote(badText, "The website should be fast.")],
+        verification: { status: "verified", checkedAt },
+      },
+      {
+        id: "req-subj-uf",
+        category: "non_functional",
+        title: "Make it user-friendly",
+        description: "Make it user-friendly.",
+        status: "confirmed",
+        sourceType: "client_stated",
+        humanReviewStatus: "pending_review",
+        evidence: [makeQuote(badText, "Make it user-friendly.")],
+        verification: { status: "verified", checkedAt },
+      },
+      {
+        id: "req-subj-many",
+        category: "non_functional",
+        title: "Support many users",
+        description: "It should support many users.",
+        status: "confirmed",
+        sourceType: "client_stated",
+        humanReviewStatus: "pending_review",
+        evidence: [makeQuote(badText, "It should support many users.")],
+        verification: { status: "verified", checkedAt },
+      },
+      {
+        id: "req-hope-95",
+        category: "non_functional",
+        title: "Lighthouse score 95 goal",
+        description: "We hope to achieve a Lighthouse score of 95.",
+        status: "confirmed",
+        sourceType: "client_stated",
+        humanReviewStatus: "pending_review",
+        // Deliberately cropped quote to verify full surrounding sentence inspection catches "hope to"
+        evidence: [makeQuote(badText, "Lighthouse score of 95")],
+        verification: { status: "verified", checkedAt },
+      },
+      {
+        id: "req-deadline-2d",
+        category: "deadline",
+        title: "Two-day delivery",
+        description: "Delivery must finish within two days.",
+        status: "confirmed",
+        sourceType: "client_stated",
+        humanReviewStatus: "pending_review",
+        evidence: [makeQuote(badText, "Delivery must finish within two days.")],
+        verification: { status: "verified", checkedAt },
+      },
+      {
+        id: "req-budget-50k",
+        category: "budget",
+        title: "Budget under 50k",
+        description: "Budget must stay under ₹50,000.",
+        status: "confirmed",
+        sourceType: "client_stated",
+        humanReviewStatus: "pending_review",
+        evidence: [makeQuote(badText, "Budget must stay under ₹50,000.")],
+        verification: { status: "verified", checkedAt },
+      },
+    ];
+
+    for (const badReq of rejectCases) {
+      expect(isVerifiedMeasurableAcceptanceRequirement(badText, badReq)).toBe(false);
+    }
+
+    // Verify semantics engine itself downgrades aspirational metric "We hope to achieve a Lighthouse score of 95."
+    const hopeSemantic = verifyCandidateSemantics(
+      badText,
+      {
+        category: "non_functional",
+        title: "Lighthouse score of 95",
+        description: "Achieve a Lighthouse score of 95.",
+        proposedStatus: "confirmed",
+        supportingQuotes: ["Lighthouse score of 95"],
+      },
+      [makeQuote(badText, "Lighthouse score of 95")],
+      [],
+      []
+    );
+    expect(hopeSemantic.verifiedStatus).toBe("unclear");
+    expect(hopeSemantic.verificationStatus).toBe("rejected");
+
+    // Test edit & removal relationship integrity on a verified measurable NFR
+    const validLoadReq: ConfirmedRequirement = {
+      id: "req-valid-load",
+      category: "non_functional",
+      title: "Homepage load time within two seconds",
+      description: "Homepage must load within two seconds.",
+      status: "confirmed",
+      sourceType: "client_stated",
+      humanReviewStatus: "pending_review",
+      evidence: [makeQuote(badText, "Homepage must load within two seconds.")],
+      verification: { status: "verified", checkedAt },
+    };
+
+    const scenarioWithValid: AnalysisResult = {
+      ...base,
+      request: { rawText: badText, submittedAt: checkedAt, characterCount: badText.length },
+      requirements: [
+        ...rejectCases,
+        validLoadReq,
+        base.requirements.find((r) => r.id === "req-exclusion")!,
+        base.requirements.find((r) => r.id === "req-conditional-app")!,
+        {
+          id: "req-missing-acc",
+          category: "acceptance_criteria",
+          title: "Clarify: Final client sign-off criteria?",
+          description: "Formal handover sign-off missing.",
+          status: "missing",
+          sourceType: "ai_suggested",
+          humanReviewStatus: "flagged",
+          clarificationReason: "Define final client acceptance steps.",
+        },
+      ],
+      deliverables: [
+        {
+          id: "del-load",
+          title: "Five-Page Website Homepage",
+          description: "Website homepage delivery",
+          sourceType: "client_stated",
+          supportingRequirementId: validLoadReq.id,
+          supportingQuote: "Homepage must load within two seconds.",
+          completed: false,
+        },
+      ],
+      brief: {
+        ...base.brief,
+        confirmedRequirements: [
+          makeListItem("brief-load", validLoadReq.title, "client_stated", [
+            validLoadReq.id,
+          ]),
+        ],
+        scopeOfWork: {
+          ...base.brief.scopeOfWork,
+          confirmedScope: [
+            makeListItem("scope-load", validLoadReq.title, "client_stated", [
+              validLoadReq.id,
+            ]),
+          ],
+          // Verify non-conditional ambiguous item is NOT leaked into export.conditionalRequirements
+          pendingClientApproval: [
+            makeListItem("pend-amb", "Unclear aesthetic taste", "ai_suggested", []),
+            makeListItem(
+              "pend-cond",
+              "Conditional: Patient mobile app if budget permits later",
+              "ai_suggested",
+              ["req-conditional-app"]
+            ),
+          ],
+        },
+        acceptanceCriteria: [],
+      },
+      contradictions: [],
+      ambiguities: [],
+      questions: [],
+    };
+
+    useBriefStore.getState().setAnalysisSuccess(scenarioWithValid);
+
+    // Initially: 1 confirmed measurable NFR covering del-load
+    let st = useBriefStore.getState();
+    let matrix = buildTraceabilityMatrix(st.analysisResult!, {
+      editedBrief: st.editedBrief,
+      checklistProgress: st.checklistProgress,
+      requirementCodeMap: st.requirementCodeMap,
+      nextRequirementNumber: st.nextRequirementNumber,
+      changeHistory: st.requirementChangeHistory,
+    });
+    expect(matrix.coverage.deliverablesWithAcceptanceCriteria.count).toBe(1);
+
+    // Edit measurable NFR -> criterion switches to user_proposed / pending_confirmation; confirmed coverage drops to 0!
+    useBriefStore
+      .getState()
+      .updateBriefListItem(
+        "confirmedRequirements",
+        "brief-load",
+        "Homepage must load within four seconds"
+      );
+    st = useBriefStore.getState();
+    matrix = buildTraceabilityMatrix(st.analysisResult!, {
+      editedBrief: st.editedBrief,
+      checklistProgress: st.checklistProgress,
+      requirementCodeMap: st.requirementCodeMap,
+      nextRequirementNumber: st.nextRequirementNumber,
+      changeHistory: st.requirementChangeHistory,
+    });
+    expect(matrix.coverage.deliverablesWithAcceptanceCriteria.count).toBe(0);
+
+    // Restore original text -> keeps single REQ-### ID cleanly, restores 1 confirmed acceptance coverage
+    const originalLoadCode = st.requirementCodeMap[validLoadReq.id];
+    useBriefStore
+      .getState()
+      .updateBriefListItem("confirmedRequirements", "brief-load", validLoadReq.title);
+    st = useBriefStore.getState();
+    expect(st.requirementCodeMap[validLoadReq.id]).toBe(originalLoadCode);
+    matrix = buildTraceabilityMatrix(st.analysisResult!, {
+      editedBrief: st.editedBrief,
+      checklistProgress: st.checklistProgress,
+      requirementCodeMap: st.requirementCodeMap,
+      nextRequirementNumber: st.nextRequirementNumber,
+      changeHistory: st.requirementChangeHistory,
+    });
+    expect(matrix.rows.filter((r) => r.requirementId === validLoadReq.id)).toHaveLength(1);
+    expect(matrix.coverage.deliverablesWithAcceptanceCriteria.count).toBe(1);
+
+    // Export contract verification (Section 5 all 9 aspects)
+    const exportDoc = buildBriefExportDocument(st.analysisResult!, {
+      editedBrief: st.editedBrief,
+      checklistProgress: st.checklistProgress,
+      requirementCodeMap: st.requirementCodeMap,
+      nextRequirementNumber: st.nextRequirementNumber,
+      changeHistory: st.requirementChangeHistory,
+      traceability: matrix,
+    });
+    expect(exportDoc.rawRequest).toBe(badText);
+    expect(exportDoc.confirmedRequirements).toHaveLength(1);
+    expect(exportDoc.measurableAcceptanceCriteria).toHaveLength(1);
+    expect(exportDoc.measurableAcceptanceCriteria[0]?.kind).toBe("measurable_nfr");
+    expect(exportDoc.missingAcceptanceCriteria).toHaveLength(1);
+    expect(exportDoc.explicitExclusions).toHaveLength(1);
+    expect(exportDoc.conditionalRequirements).toHaveLength(1);
+    expect(exportDoc.conditionalRequirements[0]?.id).toBe("pend-cond");
+    expect(exportDoc.pendingClientApproval).toHaveLength(2);
+    expect(exportDoc.userModifications).toHaveLength(2);
+
+    // Remove verified measurable NFR -> no active confirmed acceptance left, orphan deliverable surfaced
+    useBriefStore
+      .getState()
+      .removeBriefListItem("confirmedRequirements", "brief-load");
+    st = useBriefStore.getState();
+    matrix = buildTraceabilityMatrix(st.analysisResult!, {
+      editedBrief: st.editedBrief,
+      checklistProgress: st.checklistProgress,
+      requirementCodeMap: st.requirementCodeMap,
+      nextRequirementNumber: st.nextRequirementNumber,
+      changeHistory: st.requirementChangeHistory,
+    });
+    expect(matrix.coverage.deliverablesWithAcceptanceCriteria.count).toBe(0);
+    expect(matrix.orphanDeliverables.map((d) => d.id)).toContain("del-load");
   });
 });

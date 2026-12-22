@@ -229,4 +229,189 @@ test.describe("Phase 13 — Interactive Requirement Traceability Matrix & Cross-
     expect(analyzeApiCallCount).toBe(1);
     expect(consoleErrors).toEqual([]);
   });
+
+  test("renders measurable non-functional acceptance criteria cleanly while preventing subjective inflation and cross-deliverable leakage", async ({
+    page,
+  }) => {
+    const base = createDevPreviewFixture();
+    const checkedAt = "2026-12-22T05:45:00.000Z";
+    const rawText = [
+      "Build a five-page business website homepage with automated confirmation emails and a REST API.",
+      "The API response time must remain below 300 milliseconds.",
+      "We hope to achieve a Lighthouse score of 95.",
+    ].join("\n");
+
+    const qPages = {
+      quote: "five-page business website homepage",
+      startOffset: rawText.indexOf("five-page business website homepage"),
+      endOffset:
+        rawText.indexOf("five-page business website homepage") +
+        "five-page business website homepage".length,
+      matchType: "exact" as const,
+      occurrenceIndex: 0,
+    };
+    const qEmail = {
+      quote: "automated confirmation emails",
+      startOffset: rawText.indexOf("automated confirmation emails"),
+      endOffset:
+        rawText.indexOf("automated confirmation emails") +
+        "automated confirmation emails".length,
+      matchType: "exact" as const,
+      occurrenceIndex: 0,
+    };
+    const qApi = {
+      quote: "REST API",
+      startOffset: rawText.indexOf("REST API"),
+      endOffset: rawText.indexOf("REST API") + "REST API".length,
+      matchType: "exact" as const,
+      occurrenceIndex: 0,
+    };
+    const qApiLatency = {
+      quote: "The API response time must remain below 300 milliseconds.",
+      startOffset: rawText.indexOf(
+        "The API response time must remain below 300 milliseconds."
+      ),
+      endOffset:
+        rawText.indexOf(
+          "The API response time must remain below 300 milliseconds."
+        ) + "The API response time must remain below 300 milliseconds.".length,
+      matchType: "exact" as const,
+      occurrenceIndex: 0,
+    };
+    const qHope = {
+      quote: "We hope to achieve a Lighthouse score of 95.",
+      startOffset: rawText.indexOf("We hope to achieve a Lighthouse score of 95."),
+      endOffset:
+        rawText.indexOf("We hope to achieve a Lighthouse score of 95.") +
+        "We hope to achieve a Lighthouse score of 95.".length,
+      matchType: "exact" as const,
+      occurrenceIndex: 0,
+    };
+
+    const payload = {
+      ...base,
+      request: { rawText, submittedAt: checkedAt, characterCount: rawText.length },
+      requirements: [
+        {
+          id: "req-e2e-pages",
+          category: "pages_screens" as const,
+          title: "Five-page business website homepage",
+          description: "Build five-page website homepage.",
+          status: "confirmed" as const,
+          sourceType: "client_stated" as const,
+          humanReviewStatus: "pending_review" as const,
+          evidence: [qPages],
+          verification: { status: "verified" as const, checkedAt },
+        },
+        {
+          id: "req-e2e-email",
+          category: "functional" as const,
+          title: "Automated confirmation emails",
+          description: "Send automated confirmation email notifications.",
+          status: "confirmed" as const,
+          sourceType: "client_stated" as const,
+          humanReviewStatus: "pending_review" as const,
+          evidence: [qEmail],
+          verification: { status: "verified" as const, checkedAt },
+        },
+        {
+          id: "req-e2e-api",
+          category: "technical" as const,
+          title: "REST API endpoints",
+          description: "Implement backend REST API endpoints.",
+          status: "confirmed" as const,
+          sourceType: "client_stated" as const,
+          humanReviewStatus: "pending_review" as const,
+          evidence: [qApi],
+          verification: { status: "verified" as const, checkedAt },
+        },
+        {
+          id: "req-e2e-latency",
+          category: "non_functional" as const,
+          title: "API response time below 300ms",
+          description: "The API response time must remain below 300 milliseconds.",
+          status: "confirmed" as const,
+          sourceType: "client_stated" as const,
+          humanReviewStatus: "pending_review" as const,
+          evidence: [qApiLatency],
+          verification: { status: "verified" as const, checkedAt },
+        },
+        {
+          id: "req-e2e-hope",
+          category: "non_functional" as const,
+          title: "Aspirational Lighthouse score of 95",
+          description: "We hope to achieve a Lighthouse score of 95.",
+          status: "unclear" as const,
+          sourceType: "client_stated" as const,
+          humanReviewStatus: "flagged" as const,
+          clarificationReason: "Aspirational goal lacks a binding acceptance commitment.",
+          evidence: [qHope],
+          verification: { status: "rejected" as const, checkedAt },
+        },
+      ],
+      deliverables: [
+        {
+          id: "del-e2e-pages",
+          title: "Five-Page Website Homepage",
+          description: "Deliver website homepage.",
+          sourceType: "client_stated" as const,
+          supportingRequirementId: "req-e2e-pages",
+          supportingQuote: qPages.quote,
+          completed: false,
+        },
+        {
+          id: "del-e2e-email",
+          title: "Automated Confirmation Emails",
+          description: "Deliver confirmation emails.",
+          sourceType: "client_stated" as const,
+          supportingRequirementId: "req-e2e-email",
+          supportingQuote: qEmail.quote,
+          completed: false,
+        },
+        {
+          id: "del-e2e-api",
+          title: "REST API Endpoints",
+          description: "Deliver backend REST API.",
+          sourceType: "client_stated" as const,
+          supportingRequirementId: "req-e2e-api",
+          supportingQuote: qApi.quote,
+          completed: false,
+        },
+      ],
+      brief: {
+        ...base.brief,
+        acceptanceCriteria: [],
+      },
+      ambiguities: [],
+      contradictions: [],
+      questions: [],
+    };
+
+    let analyzeCalls = 0;
+    await page.route("**/api/analyze", async (route) => {
+      analyzeCalls += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ result: payload }),
+      });
+    });
+
+    await page.goto("/");
+    await page.getByLabel("Client project request").fill(rawText);
+    await page.getByRole("button", { name: "Analyze Brief" }).click();
+    await page.waitForURL("**/review");
+
+    await page.getByRole("link", { name: "Traceability Matrix" }).first().click();
+    await page.waitForURL("**/brief#traceability-matrix");
+
+    const matrixSection = page.locator("#traceability-matrix");
+    await expect(
+      matrixSection.getByText("Client stated · Measurable NFR · Confirmed")
+    ).toBeVisible();
+    await expect(
+      matrixSection.getByText(/1 of 3 deliverables covered by client-stated/i)
+    ).toBeVisible();
+    expect(analyzeCalls).toBe(1);
+  });
 });

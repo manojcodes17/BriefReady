@@ -152,7 +152,11 @@ export function TraceabilityRowDetails({
                   className="space-y-1 rounded border border-border bg-card p-2"
                 >
                   <p className="break-words text-foreground">{acc.text}</p>
-                  <AcceptanceOriginBadge origin={acc.origin} status={acc.status} />
+                  <AcceptanceOriginBadge
+                    origin={acc.origin}
+                    status={acc.status}
+                    kind={acc.kind}
+                  />
                 </li>
               ))}
             </ul>

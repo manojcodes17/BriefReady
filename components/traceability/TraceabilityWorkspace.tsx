@@ -306,6 +306,7 @@ export function TraceabilityWorkspace({
                     <AcceptanceOriginBadge
                       origin={criterion.origin}
                       status={criterion.status}
+                      kind={criterion.kind}
                     />
                   </div>
                 </li>

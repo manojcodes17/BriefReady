@@ -1,6 +1,8 @@
 export {
   buildAcceptanceCriteriaRecords,
+  isVerifiedMeasurableAcceptanceRequirement,
   matchAcceptanceCriteriaToItem,
+  type BuildAcceptanceCriteriaOptions,
 } from "@/lib/traceability/acceptance";
 export { computeTraceabilityCoverage } from "@/lib/traceability/coverage";
 export {

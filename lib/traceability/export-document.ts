@@ -38,17 +38,38 @@ export function buildBriefExportDocument(
       changeHistory: options.changeHistory,
     });
 
+  const conditionalReqIds = new Set(
+    analysis.requirements
+      .filter(
+        (req) =>
+          req.title.startsWith("Conditional:") ||
+          (req.status !== "missing" &&
+            Boolean(req.verification?.semanticNote?.toLowerCase().includes("conditional")))
+      )
+      .map((req) => req.id)
+  );
+
   const conditionalRequirements = editedBrief.scopeOfWork.pendingClientApproval.filter(
     (item) =>
-      item.text.startsWith("Conditional:") ||
-      item.sourceType === "ai_suggested" ||
-      item.sourceType === "client_stated"
+      !item.id.startsWith("edited-scope-") &&
+      (item.text.startsWith("Conditional:") ||
+        item.linkedRequirementIds.some((id) => conditionalReqIds.has(id)))
   );
 
   const hasPendingClientApproval =
     editedBrief.scopeOfWork.pendingClientApproval.length > 0 ||
     editedBrief.scopeOfWork.userProposedAdditions.length > 0 ||
     traceability.rows.some((row) => row.pendingApproval);
+
+  const measurableAcceptanceCriteria = traceability.acceptanceCriteria.filter(
+    (acc) => acc.status === "confirmed" && acc.origin === "client_stated"
+  );
+  const missingAcceptanceCriteria = traceability.acceptanceCriteria.filter(
+    (acc) => acc.status === "missing" || acc.origin === "missing"
+  );
+  const pendingConfirmationCriteria = traceability.acceptanceCriteria.filter(
+    (acc) => acc.status === "pending_confirmation"
+  );
 
   return {
     schemaVersion: "briefready-export/v1",
@@ -58,14 +79,19 @@ export function buildBriefExportDocument(
     humanReviewNotice: editedBrief.humanReviewNotice,
     rawRequest: analysis.request.rawText,
     overview: editedBrief.overview,
+    confirmedRequirements: editedBrief.confirmedRequirements,
     confirmedScope: editedBrief.scopeOfWork.confirmedScope,
     deliverables: analysis.deliverables,
     acceptanceCriteria: traceability.acceptanceCriteria,
+    measurableAcceptanceCriteria,
+    missingAcceptanceCriteria,
+    pendingConfirmationCriteria,
     explicitExclusions: editedBrief.scopeOfWork.explicitExclusions ?? [],
     conditionalRequirements,
     unresolvedDecisions: editedBrief.scopeOfWork.unresolvedDecisions,
     pendingClientApproval: editedBrief.scopeOfWork.pendingClientApproval,
     userProposedAdditions: editedBrief.scopeOfWork.userProposedAdditions,
+    userModifications: traceability.changeHistory,
     contradictions: analysis.contradictions,
     questions: analysis.questions,
     readiness: analysis.readiness,

@@ -24,11 +24,18 @@ export type AcceptanceCriterionStatus =
   | "pending_confirmation"
   | "missing";
 
+export type AcceptanceCriterionKind =
+  | "explicit_acceptance"
+  | "measurable_nfr"
+  | "sign_off_gap"
+  | "suggested";
+
 export interface AcceptanceCriterionRecord {
   readonly id: string;
   readonly text: string;
   readonly origin: AcceptanceCriterionOrigin;
   readonly status: AcceptanceCriterionStatus;
+  readonly kind?: AcceptanceCriterionKind;
   readonly linkedRequirementIds: readonly string[];
   readonly linkedRequirementCodes: readonly string[];
   readonly supportingQuotes: readonly EvidenceQuote[];
@@ -150,14 +157,19 @@ export interface BriefExportDocument {
   readonly humanReviewNotice: ProjectBrief["humanReviewNotice"];
   readonly rawRequest: string;
   readonly overview: BriefSectionContent;
+  readonly confirmedRequirements: readonly BriefListItem[];
   readonly confirmedScope: readonly BriefListItem[];
   readonly deliverables: readonly Deliverable[];
   readonly acceptanceCriteria: readonly AcceptanceCriterionRecord[];
+  readonly measurableAcceptanceCriteria: readonly AcceptanceCriterionRecord[];
+  readonly missingAcceptanceCriteria: readonly AcceptanceCriterionRecord[];
+  readonly pendingConfirmationCriteria: readonly AcceptanceCriterionRecord[];
   readonly explicitExclusions: readonly BriefListItem[];
   readonly conditionalRequirements: readonly BriefListItem[];
   readonly unresolvedDecisions: readonly BriefListItem[];
   readonly pendingClientApproval: readonly BriefListItem[];
   readonly userProposedAdditions: readonly BriefListItem[];
+  readonly userModifications: readonly RequirementChangeEntry[];
   readonly contradictions: readonly ContradictionFlag[];
   readonly questions: readonly ClarificationQuestion[];
   readonly readiness: ReadinessScore;

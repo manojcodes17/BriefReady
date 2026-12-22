@@ -4,7 +4,10 @@ import type {
   ProjectBrief,
   Requirement,
 } from "@/types/brief";
-import type { AcceptanceCriterionRecord } from "@/types/traceability";
+import type {
+  AcceptanceCriterionKind,
+  AcceptanceCriterionRecord,
+} from "@/types/traceability";
 
 const ACCEPTANCE_STOP_WORDS = new Set([
   "the",
@@ -18,10 +21,14 @@ const ACCEPTANCE_STOP_WORDS = new Set([
   "before",
   "after",
   "must",
+  "shall",
+  "should",
+  "will",
   "pass",
   "check",
   "checks",
   "criteria",
+  "criterion",
   "acceptance",
   "definition",
   "done",
@@ -29,11 +36,177 @@ const ACCEPTANCE_STOP_WORDS = new Set([
   "off",
   "project",
   "website",
+  "application",
   "system",
+  "platform",
+  "software",
   "confirmed",
   "final",
   "launch",
+  "mobile",
+  "desktop",
+  "responsive",
+  "online",
+  "support",
+  "supports",
+  "supporting",
+  "remain",
+  "stay",
+  "load",
+  "loading",
+  "time",
+  "below",
+  "under",
+  "within",
+  "least",
+  "most",
+  "score",
+  "users",
+  "user",
+  "concurrent",
+  "simultaneous",
+  "seconds",
+  "second",
+  "milliseconds",
+  "millisecond",
+  "minutes",
+  "minute",
+  "hours",
+  "hour",
+  "fast",
+  "quick",
+  "clean",
+  "modern",
+  "simple",
+  "basic",
+  "good",
+  "total",
+  "release",
+  "first",
+  "flow",
+  "flows",
+  "feature",
+  "features",
+  "page",
+  "pages",
+  "screen",
+  "screens",
+  "achieve",
+  "make",
+  "build",
+  "deliver",
+  "require",
+  "required",
+  "requires",
+  "verified",
+  "tracked",
+  "distinctly",
 ]);
+
+const COMPONENT_GROUPS: ReadonlyArray<{
+  readonly key: string;
+  readonly pattern: RegExp;
+}> = [
+  {
+    key: "booking",
+    pattern: /\b(?:appointment|booking|bookings|schedule|scheduling|reservation)\b/i,
+  },
+  {
+    key: "api",
+    pattern: /\b(?:api|apis|endpoint|endpoints|rest|graphql|webhook|backend|microservice)\b/i,
+  },
+  {
+    key: "homepage",
+    pattern: /\b(?:homepage|home\s+page|landing\s+page)\b/i,
+  },
+  {
+    key: "pages_website",
+    pattern:
+      /\b(?:five[- ]page|multi[- ]page|\d+[- ]page|marketing\s+website|clinic\s+website|business\s+website|brochure\s+website|website\s+structure|page\s+structure)\b/i,
+  },
+  {
+    key: "checkout",
+    pattern: /\b(?:checkout|cart|basket|order(?:s|ing)?|purchase|payment)\b/i,
+  },
+  {
+    key: "catalog",
+    pattern: /\b(?:catalog|catalogue|product\s+list|showcase|portfolio|gallery)\b/i,
+  },
+  {
+    key: "csv",
+    pattern: /\b(?:csv|import|export|spreadsheet)\b/i,
+  },
+  {
+    key: "auth",
+    pattern: /\b(?:login|auth|authentication|signup|sign[- ]up|account|password)\b/i,
+  },
+  {
+    key: "email",
+    pattern: /\b(?:email|emails|notification|notifications|smtp|alert|alerts|sms)\b/i,
+  },
+  {
+    key: "contact_form",
+    pattern: /\b(?:contact\s+form|inquiry\s+form|lead\s+form)\b/i,
+  },
+  {
+    key: "search",
+    pattern: /\b(?:search|searchable|filter|filtering)\b/i,
+  },
+  {
+    key: "dashboard",
+    pattern: /\b(?:dashboard|admin\s+panel|portal|analytics)\b/i,
+  },
+];
+
+const NARROW_COMPONENT_KEYS = new Set([
+  "booking",
+  "api",
+  "homepage",
+  "checkout",
+  "catalog",
+  "csv",
+  "auth",
+  "email",
+  "contact_form",
+  "search",
+  "dashboard",
+]);
+
+const GLOBAL_ACCEPTANCE_PHRASE =
+  /\b(?:all\s+(?:pages?|screens?|features?|deliverables?)|final\s+(?:launch|handover|sign-?off)|before\s+launch|prior\s+to\s+(?:launch|sign-?off|handover)|entire\s+(?:site|website|app|system))\b/i;
+
+const UI_ACCESSIBILITY_METRIC_PATTERN =
+  /\b(?:lighthouse|accessibility|wcag(?:\s+(?:2\.[012]\s+)?(?:a|aa|aaa))?|core\s+web\s+vitals|cls|lcp|inp|performance\s+score|seo\s+score)\b/i;
+
+const SYSTEM_SLA_PATTERN =
+  /\b(?:concurrent\s+users?|simultaneous\s+users?|users?\s+(?:concurrently|simultaneously)|uptime|availability|requests?\s+per\s+second|rps|qps|throughput)\b/i;
+
+const HEADLESS_OR_NON_UI_PATTERN =
+  /\b(?:api|apis|backend|microservice|webhook|database|worker|cron|smtp|batch)\b/i;
+
+const UI_SURFACE_ITEM_PATTERN =
+  /\b(?:ui|frontend|front[- ]end|page|pages|homepage|landing|website|screen|screens|form|forms|modal|navigation|menu|dashboard|portal|gallery|showcase|checkout\s+(?:ui|page|flow))\b/i;
+
+const NON_SYSTEM_ITEM_PATTERN =
+  /\b(?:budget|invoice|pricing|deadline|milestone|revisions?|explicit\s+exclusion|out\s+of\s+scope|content\s+ownership|design\s+style)\b/i;
+
+const ASPIRATIONAL_OR_HEDGED_PATTERN =
+  /\b(?:hope\s+to|hopes?\s+to|wish(?:es|ing)?\s+to|aspire\s+to|aim(?:s|ing)?\s+to|strive\s+to|try\s+to|ideally|preferably|if\s+possible|maybe|might|approximately|approx\.?|roughly|around|estimated?|nice\s+to\s+have|if\s+(?:the\s+)?budget\s+permits?|many\s+users|lots\s+of\s+users|large\s+number\s+of\s+users|high\s+traffic)\b/i;
+
+const EXPLICIT_OBLIGATION_PATTERN =
+  /\b(?:must|shall|required\s+to|is\s+required|needs\s+to|has\s+to|cannot\s+exceed|guaranteed\s+to)\b/i;
+
+const NUMERIC_VALUE_TOKEN_PATTERN =
+  /(?:\b\d+(?:\.\d+)?\b|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)\b)/i;
+
+const MEASURABLE_NFR_METRIC_PATTERN =
+  /\b(?:lighthouse|accessibility|wcag(?:\s+(?:2\.[012]\s+)?(?:a|aa|aaa))?|performance\s+score|seo\s+score|best\s+practices\s+score|core\s+web\s+vitals|lcp|cls|inp|ttfb|response\s+time|latency|load(?:\s+time)?|render(?:ing)?|concurrent\s+users?|simultaneous\s+users?|users?\s+(?:concurrently|simultaneously)|requests?\s+per\s+second|rps|qps|throughput|uptime|availability|error\s+rate|crash[- ]free|ms|milliseconds?|seconds?|minutes?|fps|score)\b|%/i;
+
+const MEASURABLE_THRESHOLD_OR_UNIT_PATTERN =
+  /(?:>=|<=|[><]=?|%|\b(?:at\s+least|at\s+most|no\s+more\s+than|no\s+less\s+than|within|under|below|less\s+than|more\s+than|minimum(?:\s+of)?|maximum(?:\s+of)?|up\s+to|ms|milliseconds?|seconds?|concurrent|simultaneous|wcag|rps|qps|fps)\b)/i;
+
+const NEGATION_PATTERN =
+  /\b(?:do\s+not\s+(?:need|require|want|include|support)|don['’]?t\s+(?:need|require|want|include)|not\s+(?:required|needed|included)|exclud(?:e|ed|ing)\b|without\b)\b/i;
 
 function extractTopicTokens(text: string): Set<string> {
   const tokens = new Set<string>();
@@ -45,8 +218,15 @@ function extractTopicTokens(text: string): Set<string> {
   return tokens;
 }
 
-const GLOBAL_ACCEPTANCE_PHRASE =
-  /\b(?:all\s+(?:pages?|screens?|features?|deliverables?)|final\s+(?:launch|handover|sign-?off)|before\s+launch|prior\s+to\s+(?:launch|sign-?off|handover)|entire\s+(?:site|website|app|system))\b/i;
+function extractComponentKeys(text: string): Set<string> {
+  const keys = new Set<string>();
+  for (const group of COMPONENT_GROUPS) {
+    if (group.pattern.test(text)) {
+      keys.add(group.key);
+    }
+  }
+  return keys;
+}
 
 function isValidQuoteSpan(rawText: string, quote: EvidenceQuote): boolean {
   return (
@@ -57,41 +237,156 @@ function isValidQuoteSpan(rawText: string, quote: EvidenceQuote): boolean {
   );
 }
 
+function extractSentenceAroundQuote(
+  rawText: string,
+  quote: EvidenceQuote
+): string {
+  if (!rawText) return quote.quote;
+  const start = Math.max(0, Math.min(quote.startOffset, rawText.length));
+  const end = Math.max(start, Math.min(quote.endOffset, rawText.length));
+
+  let left = start;
+  while (left > 0 && !/[.!?\n]/.test(rawText[left - 1] ?? "")) {
+    left -= 1;
+  }
+  let right = end;
+  while (right < rawText.length && !/[.!?\n]/.test(rawText[right] ?? "")) {
+    right += 1;
+  }
+  return rawText.slice(left, right).trim() || quote.quote;
+}
+
+/**
+ * Validates whether an evidence-backed requirement establishes an explicit,
+ * measurable acceptance obligation (either explicit `acceptance_criteria` or a
+ * concrete, quantifiable `non_functional` / benchmark obligation) while strictly
+ * rejecting aspirational, hedged, subjective, negated, currency, or deadline statements.
+ */
+export function isVerifiedMeasurableAcceptanceRequirement(
+  rawText: string,
+  req: Requirement
+): boolean {
+  if (
+    req.status !== "confirmed" ||
+    req.sourceType !== "client_stated" ||
+    req.verification.status !== "verified"
+  ) {
+    return false;
+  }
+
+  if (
+    req.title.startsWith("Explicit exclusion:") ||
+    req.title.startsWith("Conditional:")
+  ) {
+    return false;
+  }
+
+  const validQuotes = req.evidence.filter((ev) => isValidQuoteSpan(rawText, ev));
+  if (validQuotes.length === 0) {
+    return false;
+  }
+
+  const combinedQuotes = validQuotes.map((ev) => ev.quote).join(" ");
+  const sentenceContexts = validQuotes
+    .map((ev) => extractSentenceAroundQuote(rawText, ev))
+    .join(" ");
+  const evaluationCorpus = `${combinedQuotes} ${sentenceContexts}`;
+
+  if (
+    ASPIRATIONAL_OR_HEDGED_PATTERN.test(evaluationCorpus) ||
+    NEGATION_PATTERN.test(evaluationCorpus)
+  ) {
+    return false;
+  }
+
+  if (req.category === "acceptance_criteria") {
+    return true;
+  }
+
+  if (
+    req.category !== "non_functional" &&
+    req.category !== "technical" &&
+    req.category !== "functional"
+  ) {
+    return false;
+  }
+
+  // Never misclassify pure currency/budget, structural page counts, or calendar dates as measurable NFR acceptance
+  if (/(?:₹|\$|€|£|\binr\b|\busd\b|\beur\b)/i.test(combinedQuotes)) {
+    return false;
+  }
+
+  return (
+    EXPLICIT_OBLIGATION_PATTERN.test(evaluationCorpus) &&
+    NUMERIC_VALUE_TOKEN_PATTERN.test(combinedQuotes) &&
+    MEASURABLE_NFR_METRIC_PATTERN.test(combinedQuotes) &&
+    MEASURABLE_THRESHOLD_OR_UNIT_PATTERN.test(combinedQuotes)
+  );
+}
+
+export interface BuildAcceptanceCriteriaOptions {
+  readonly originalBrief?: ProjectBrief;
+  readonly removedReqIds?: ReadonlySet<string>;
+  readonly editedReqIds?: ReadonlyMap<string, string>;
+}
+
 /**
  * Classifies acceptance criteria cleanly across all four origins
  * (`client_stated`, `missing`, `ai_suggested`, `user_proposed`) while
- * preventing AI suggestions or manual user proposals from inflating confirmed acceptance.
+ * supporting evidence-backed measurable non-functional obligations without
+ * duplicating requirements or promoting subjective/removed/edited items.
  */
 export function buildAcceptanceCriteriaRecords(
   rawText: string,
   requirements: readonly Requirement[],
   editedBrief: ProjectBrief,
-  codeMap: Readonly<Record<string, string>>
+  codeMap: Readonly<Record<string, string>>,
+  options: BuildAcceptanceCriteriaOptions = {}
 ): AcceptanceCriterionRecord[] {
   const records: AcceptanceCriterionRecord[] = [];
   const reqById = new Map(requirements.map((r) => [r.id, r]));
   const seenKeys = new Set<string>();
+  const removedReqIds = options.removedReqIds ?? new Set<string>();
+  const editedReqIds = options.editedReqIds ?? new Map<string, string>();
+
+  const removedAcceptanceReqIds = new Set<string>();
+  if (options.originalBrief) {
+    const activeAccIds = new Set(editedBrief.acceptanceCriteria.map((i) => i.id));
+    for (const origItem of options.originalBrief.acceptanceCriteria) {
+      if (!activeAccIds.has(origItem.id)) {
+        for (const reqId of origItem.linkedRequirementIds) {
+          removedAcceptanceReqIds.add(reqId);
+        }
+      }
+    }
+  }
 
   const toCodes = (ids: readonly string[]) =>
     ids.map((id) => codeMap[id]).filter((code): code is string => Boolean(code));
 
-  const acceptanceReqs = requirements.filter(
-    (req) => req.category === "acceptance_criteria"
-  );
-
-  // 1. Track explicit brief acceptance criteria list items (distinguishing client-stated vs edited vs AI)
+  // 1. Track explicit brief acceptance criteria list items (client-stated vs edited vs AI)
   for (const item of editedBrief.acceptanceCriteria) {
     const linkedReqs = item.linkedRequirementIds
       .map((id) => reqById.get(id))
       .filter((req): req is Requirement => req !== undefined);
 
+    const hasRemovedLink = linkedReqs.some((r) => removedReqIds.has(r.id));
+    const hasEditedLink = linkedReqs.some((r) => editedReqIds.has(r.id));
+
     const verifiedClientSource =
       !item.isEdited &&
+      !hasRemovedLink &&
+      !hasEditedLink &&
       item.sourceType === "client_stated" &&
       linkedReqs.some(
         (req): req is ConfirmedRequirement =>
           req.status === "confirmed" &&
           req.verification.status === "verified" &&
+          !ASPIRATIONAL_OR_HEDGED_PATTERN.test(
+            req.evidence
+              .map((ev) => extractSentenceAroundQuote(rawText, ev))
+              .join(" ")
+          ) &&
           req.evidence.some((ev) => isValidQuoteSpan(rawText, ev))
       );
 
@@ -101,12 +396,18 @@ export function buildAcceptanceCriteriaRecords(
 
     const origin = verifiedClientSource
       ? "client_stated"
-      : item.isEdited || item.sourceType === "user_edited" || item.sourceType === "user_added"
+      : item.isEdited ||
+        hasEditedLink ||
+        hasRemovedLink ||
+        item.sourceType === "user_edited" ||
+        item.sourceType === "user_added"
       ? "user_proposed"
       : "ai_suggested";
 
     const status =
       origin === "client_stated" ? "confirmed" : "pending_confirmation";
+    const kind: AcceptanceCriterionKind =
+      origin === "ai_suggested" ? "suggested" : "explicit_acceptance";
 
     const linkedIds = linkedReqs.map((r) => r.id);
     for (const id of linkedIds) seenKeys.add(id);
@@ -117,10 +418,15 @@ export function buildAcceptanceCriteriaRecords(
       text: item.text,
       origin,
       status,
+      kind,
       linkedRequirementIds: linkedIds,
       linkedRequirementCodes: toCodes(linkedIds),
       supportingQuotes: quotes,
-      ...(item.isEdited
+      ...(hasRemovedLink
+        ? {
+            note: "Linked requirement removed from brief draft — awaiting client confirmation.",
+          }
+        : item.isEdited || hasEditedLink
         ? {
             note: "Modified in brief — requires client confirmation before treating as accepted.",
           }
@@ -132,45 +438,107 @@ export function buildAcceptanceCriteriaRecords(
     });
   }
 
-  // 2. Track extracted acceptance_criteria requirements not already represented in brief list
-  for (const req of acceptanceReqs) {
+  // 2. Track extracted acceptance_criteria and measurable non-functional obligations without duplicating existing records
+  for (const req of requirements) {
     if (seenKeys.has(req.id)) continue;
 
-    if (
-      req.status === "confirmed" &&
-      req.verification.status === "verified" &&
-      req.evidence.some((ev) => isValidQuoteSpan(rawText, ev))
-    ) {
+    const isExplicitAcceptanceCategory = req.category === "acceptance_criteria";
+    const isMeasurableNfr =
+      !isExplicitAcceptanceCategory &&
+      isVerifiedMeasurableAcceptanceRequirement(rawText, req);
+
+    if (!isExplicitAcceptanceCategory && !isMeasurableNfr) {
+      continue;
+    }
+
+    const kind: AcceptanceCriterionKind = isExplicitAcceptanceCategory
+      ? req.status === "missing"
+        ? "sign_off_gap"
+        : "explicit_acceptance"
+      : "measurable_nfr";
+
+    const validQuotes =
+      req.status !== "missing"
+        ? req.evidence.filter((ev) => isValidQuoteSpan(rawText, ev))
+        : [];
+
+    if (removedReqIds.has(req.id) || removedAcceptanceReqIds.has(req.id)) {
+      seenKeys.add(req.id);
+      records.push({
+        id: `acc-${req.id}`,
+        text: `${req.title}: ${req.description}`,
+        origin: "user_proposed",
+        status: "pending_confirmation",
+        kind,
+        linkedRequirementIds: [req.id],
+        linkedRequirementCodes: toCodes([req.id]),
+        supportingQuotes: validQuotes,
+        note: "Removed from brief draft — awaiting client confirmation before dropping acceptance requirement.",
+      });
+      continue;
+    }
+
+    const editedText = editedReqIds.get(req.id);
+    if (editedText !== undefined) {
+      seenKeys.add(req.id);
+      records.push({
+        id: `acc-${req.id}`,
+        text: editedText,
+        origin: "user_proposed",
+        status: "pending_confirmation",
+        kind,
+        linkedRequirementIds: [req.id],
+        linkedRequirementCodes: toCodes([req.id]),
+        supportingQuotes: validQuotes,
+        note: "Modified in brief — requires client confirmation before treating as accepted.",
+      });
+      continue;
+    }
+
+    if (isVerifiedMeasurableAcceptanceRequirement(rawText, req)) {
+      seenKeys.add(req.id);
       records.push({
         id: `acc-${req.id}`,
         text: `${req.title}: ${req.description}`,
         origin: "client_stated",
         status: "confirmed",
+        kind,
         linkedRequirementIds: [req.id],
         linkedRequirementCodes: toCodes([req.id]),
-        supportingQuotes: req.evidence,
+        supportingQuotes: validQuotes,
+        ...(isMeasurableNfr
+          ? {
+              note: "Verified measurable non-functional obligation — distinct from overall formal client sign-off criteria.",
+            }
+          : {}),
       });
-    } else if (req.status === "unclear") {
+    } else if (req.status === "unclear" || req.status === "confirmed") {
       const origin =
         req.sourceType === "user_edited" || req.sourceType === "user_added"
           ? "user_proposed"
           : "ai_suggested";
+      seenKeys.add(req.id);
       records.push({
         id: `acc-${req.id}`,
         text: `${req.title}: ${req.description}`,
         origin,
         status: "pending_confirmation",
+        kind: isExplicitAcceptanceCategory ? "suggested" : kind,
         linkedRequirementIds: [req.id],
         linkedRequirementCodes: toCodes([req.id]),
-        supportingQuotes: req.evidence.filter((ev) => isValidQuoteSpan(rawText, ev)),
-        note: req.clarificationReason,
+        supportingQuotes: validQuotes,
+        note:
+          req.clarificationReason ??
+          "Unconfirmed acceptance criterion — requires binding client approval.",
       });
     } else if (req.status === "missing") {
+      seenKeys.add(req.id);
       records.push({
         id: `acc-${req.id}`,
         text: req.title,
         origin: "missing",
         status: "missing",
+        kind: "sign_off_gap",
         linkedRequirementIds: [req.id],
         linkedRequirementCodes: toCodes([req.id]),
         supportingQuotes: [],
@@ -193,6 +561,7 @@ export function buildAcceptanceCriteriaRecords(
         text: addition.text,
         origin: "user_proposed",
         status: "pending_confirmation",
+        kind: "explicit_acceptance",
         linkedRequirementIds: [addition.id],
         linkedRequirementCodes: toCodes([addition.id]),
         supportingQuotes: [],
@@ -208,26 +577,96 @@ export function buildAcceptanceCriteriaRecords(
 
 /**
  * Matches verified acceptance criteria to an individual confirmed requirement
- * or deliverable without inventing links or counting pending/missing suggestions
- * as satisfied acceptance.
+ * or deliverable without inflating unrelated deliverables or counting unconfirmed
+ * suggestions as satisfied acceptance.
  */
 export function matchAcceptanceCriteriaToItem(
   itemTitle: string,
   itemDescription: string,
-  allCriteria: readonly AcceptanceCriterionRecord[]
+  allCriteria: readonly AcceptanceCriterionRecord[],
+  itemReqId?: string
 ): AcceptanceCriterionRecord[] {
-  const itemTokens = extractTopicTokens(`${itemTitle} ${itemDescription}`);
+  const itemText = `${itemTitle} ${itemDescription}`;
+  const itemTokens = extractTopicTokens(itemText);
+  const itemComponents = extractComponentKeys(itemText);
+  const isNonSystemItem = NON_SYSTEM_ITEM_PATTERN.test(itemText);
+  const isHeadlessOnlyItem =
+    (HEADLESS_OR_NON_UI_PATTERN.test(itemText) || itemComponents.has("email")) &&
+    !UI_SURFACE_ITEM_PATTERN.test(itemText);
+
   const matched: AcceptanceCriterionRecord[] = [];
+  const seenIds = new Set<string>();
+
+  const pushUnique = (criterion: AcceptanceCriterionRecord) => {
+    if (!seenIds.has(criterion.id)) {
+      seenIds.add(criterion.id);
+      matched.push(criterion);
+    }
+  };
 
   for (const criterion of allCriteria) {
     if (criterion.status === "missing") continue;
 
-    if (GLOBAL_ACCEPTANCE_PHRASE.test(criterion.text)) {
-      matched.push(criterion);
+    // 1. Direct owner-requirement match
+    if (itemReqId && criterion.linkedRequirementIds.includes(itemReqId)) {
+      pushUnique(criterion);
       continue;
     }
 
-    const critTokens = extractTopicTokens(`${criterion.text} ${criterion.note ?? ""}`);
+    // 2. Explicit global pre-launch / all-deliverables criteria
+    if (GLOBAL_ACCEPTANCE_PHRASE.test(criterion.text) && !isNonSystemItem) {
+      pushUnique(criterion);
+      continue;
+    }
+
+    // 3. Narrow component-scoped check prevents unrelated deliverables from inheriting criteria
+    const critComponents = extractComponentKeys(criterion.text);
+    const critNarrowComponents = Array.from(critComponents).filter((c) =>
+      NARROW_COMPONENT_KEYS.has(c)
+    );
+
+    if (critNarrowComponents.length > 0) {
+      let componentOverlap = false;
+      for (const comp of critNarrowComponents) {
+        if (itemComponents.has(comp)) {
+          componentOverlap = true;
+          break;
+        }
+        if (comp === "homepage" && itemComponents.has("pages_website")) {
+          componentOverlap = true;
+          break;
+        }
+      }
+      if (componentOverlap) {
+        pushUnique(criterion);
+      }
+      continue;
+    }
+
+    // 4. Whole-frontend UI metrics (e.g., "Mobile Lighthouse accessibility score must be at least 95.")
+    if (
+      criterion.kind === "measurable_nfr" &&
+      UI_ACCESSIBILITY_METRIC_PATTERN.test(criterion.text)
+    ) {
+      if (!isNonSystemItem && !isHeadlessOnlyItem) {
+        pushUnique(criterion);
+      }
+      continue;
+    }
+
+    // 5. Whole-system SLA metrics (e.g., "The system must support 500 concurrent users.")
+    if (
+      criterion.kind === "measurable_nfr" &&
+      SYSTEM_SLA_PATTERN.test(criterion.text)
+    ) {
+      if (!isNonSystemItem) {
+        pushUnique(criterion);
+      }
+      continue;
+    }
+
+    // 6. Specific non-stop-word topic overlap fallback
+    const critTokens = extractTopicTokens(criterion.text);
     let overlaps = false;
     for (const tok of critTokens) {
       if (itemTokens.has(tok)) {
@@ -235,8 +674,8 @@ export function matchAcceptanceCriteriaToItem(
         break;
       }
     }
-    if (overlaps) {
-      matched.push(criterion);
+    if (overlaps && !isNonSystemItem) {
+      pushUnique(criterion);
     }
   }
 

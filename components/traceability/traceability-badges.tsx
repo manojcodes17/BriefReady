@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import type {
+  AcceptanceCriterionKind,
   AcceptanceCriterionOrigin,
   AcceptanceCriterionStatus,
   RequirementChangeModificationType,
@@ -161,12 +162,18 @@ export function ClassificationBadge({
 export function AcceptanceOriginBadge({
   origin,
   status,
+  kind,
 }: {
   origin: AcceptanceCriterionOrigin;
   status: AcceptanceCriterionStatus;
+  kind?: AcceptanceCriterionKind;
 }) {
   const meta = ACCEPTANCE_ORIGIN_META[origin];
-  const suffix =
+  const kindSuffix =
+    origin === "client_stated" && kind === "measurable_nfr"
+      ? " · Measurable NFR"
+      : "";
+  const statusSuffix =
     status === "confirmed"
       ? " · Confirmed"
       : status === "pending_confirmation"
@@ -180,7 +187,8 @@ export function AcceptanceOriginBadge({
       )}
     >
       {meta.label}
-      {suffix}
+      {kindSuffix}
+      {statusSuffix}
     </span>
   );
 }

@@ -45,7 +45,7 @@ export function computeTraceabilityCoverage(
   const deliverablesWithConfirmedAcceptance = deliverables.filter((del) => {
     if (orphanIds.has(del.id)) return false;
     const ownerRow = rows.find((r) => r.requirementId === del.supportingRequirementId);
-    if (!ownerRow) return false;
+    if (!ownerRow || ownerRow.isRemovedFromBrief) return false;
     return ownerRow.acceptanceCriteria.some(
       (acc) => acc.origin === "client_stated" && acc.status === "confirmed"
     );
@@ -76,7 +76,7 @@ export function computeTraceabilityCoverage(
     deliverablesWithAcceptanceCriteria: {
       count: deliverablesWithConfirmedAcceptance,
       total: deliverables.length,
-      label: `${deliverablesWithConfirmedAcceptance} of ${deliverables.length} deliverables covered by client-stated acceptance criteria`,
+      label: `${deliverablesWithConfirmedAcceptance} of ${deliverables.length} deliverables covered by client-stated acceptance or measurable criteria`,
     },
     unresolvedWithQuestions: {
       count: unresolvedLinkedToQuestions,

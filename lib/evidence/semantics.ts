@@ -553,6 +553,29 @@ export function verifyCandidateSemantics(
   }
 
   if (
+    candidate.category === "non_functional" ||
+    candidate.category === "acceptance_criteria"
+  ) {
+    const combinedEvidence = `${combinedQuotes} ${combinedClauses}`;
+    if (
+      /\b(?:hope\s+to|hopes?\s+to|wish(?:es|ing)?\s+to|aspire\s+to|strive\s+to|aim(?:s|ing)?\s+to|ideally|would\s+like\s+to|many\s+users|lots\s+of\s+users|large\s+number\s+of\s+users|high\s+traffic)\b/i.test(
+        combinedEvidence
+      )
+    ) {
+      return {
+        verifiedStatus: "unclear",
+        verificationStatus: "rejected",
+        isExplicitExclusion: false,
+        isConditional: false,
+        reason:
+          "Statement uses aspirational or unquantified phrasing rather than a firm, verifiable acceptance obligation.",
+        semanticNote:
+          "Aspirational or unquantified goal kept Unclear pending client confirmation.",
+      };
+    }
+  }
+
+  if (
     (candidate.category === "functional" ||
       candidate.category === "pages_screens" ||
       candidate.category === "technical") &&

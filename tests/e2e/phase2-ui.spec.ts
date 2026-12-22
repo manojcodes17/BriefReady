@@ -204,9 +204,16 @@ test.describe("BriefReady Phase 2 UI/UX verification", () => {
     await overviewField.fill("Edited overview for client validation.");
     await expect(page.getByText("Modified from draft")).toBeVisible();
 
-    await page.getByLabel("Proposed addition").fill("Staging preview URL");
-    await page.getByRole("button", { name: "Add proposal" }).click();
-    await expect(page.getByText("Staging preview URL").first()).toBeVisible();
+    const scopeLockPanel = page.getByRole("region", {
+      name: "Scope-lock boundary",
+    });
+    await scopeLockPanel
+      .getByLabel("Proposed addition")
+      .fill("Staging preview URL");
+    await scopeLockPanel.getByRole("button", { name: "Add proposal" }).click();
+    await expect(
+      scopeLockPanel.getByText("Staging preview URL")
+    ).toBeVisible();
 
     await page
       .getByRole("checkbox", { name: /Five-page website build/i })

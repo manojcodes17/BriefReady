@@ -90,7 +90,11 @@ export function ScopeLockPanel({
   }
 
   return (
-    <Card className="border border-border bg-card">
+    <Card
+      role="region"
+      aria-label="Scope-lock boundary"
+      className="border border-border bg-card"
+    >
       <CardHeader className="space-y-3">
         <div>
           <div className="flex items-center gap-2">

@@ -340,7 +340,11 @@ export function BriefEditor({
   onRemoveListItem,
 }: BriefEditorProps) {
   return (
-    <div className="min-w-0 space-y-8 rounded-xl border border-border bg-card p-4 sm:p-6 lg:p-8">
+    <div
+      role="region"
+      aria-label="Structured project brief"
+      className="min-w-0 space-y-8 rounded-xl border border-border bg-card p-4 sm:p-6 lg:p-8"
+    >
       <div className="space-y-1">
         <p className="text-xs font-medium text-primary">
           Project category: {brief.projectType}
